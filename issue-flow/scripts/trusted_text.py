@@ -15,19 +15,22 @@ item has an author, a kind and a URL, and no text.
     HTML comments and no invisible characters.
 
 Every failed lookup counts as no write access. Exit 1 and no output: the issue
-or its comments are not readable.
+or its comments are not readable, or the answer can come from a wrong server.
+
+On GitHub, the Git remotes of the checkout give the host. `--host` replaces it.
 
 references/forge.md links the documentation of each endpoint.
 """
 
 import argparse
 import json
+import os
 import re
 import subprocess
 import sys
 import unicodedata
 from datetime import datetime, timedelta
-from urllib.parse import quote
+from urllib.parse import quote, urlsplit
 
 # `owner` is the Gitea name for the level above `admin`. GitHub does not send it.
 WRITE = {"github": {"write", "maintain", "admin"},
@@ -67,6 +70,73 @@ def run_command(args):
     return done.returncode, done.stdout, done.stderr
 
 
+def host_name(text):
+    """Return a host as `gh` names it: without `www.`, and `github.com` for `ssh.github.com`."""
+    name = re.sub(r"^www\.", "", text.lower())
+    return "github.com" if name.endswith(".github.com") else name
+
+
+def parse_remote(url):
+    """Return (host, "owner/name", is SSH) of a Git URL in lower case, or None for a different form."""
+    if re.match(r"[^/:]+:(?!//)", url):  # git@host:owner/name
+        url = "ssh://" + url.replace(":", "/", 1)
+    try:
+        parts = urlsplit(url)
+        host = host_name(parts.hostname or "")
+    except ValueError:
+        return None
+    path = re.sub(r"\.git$", "", parts.path.strip("/"))
+    if parts.scheme not in ("http", "https", "ssh") or path.count("/") != 1 or not re.fullmatch(r"\w[\w.-]*", host):
+        return None
+    return host, path.lower(), parts.scheme == "ssh"
+
+
+def ssh_host(host, run):
+    """Return the GitHub host of an SSH host, or None when it is not certain.
+
+    The host can be an alias. `gh` also asks `ssh -G` for the real name.
+    """
+    if host == "github.com":
+        return host
+    code, out, _ = run(["ssh", "-G", host])
+    real = re.search(r"^hostname (\S+)", out, re.MULTILINE)
+    if code != 0 or not real:
+        return None
+    real = host_name(real[1])
+    if real in (host, "github.com"):
+        return real
+    # The real name can be an address for SSH only. Use the name that has a login.
+    for name in (real, host):
+        if run(["gh", "auth", "status", "--hostname", name])[0] == 0:
+            return name
+    return None
+
+
+def github_host(repo=None, run=run_command):
+    """Return the host of the GitHub repository from the Git remotes, or None to let `gh` select it.
+
+    `gh api` does not read the host from the checkout, not even for `{owner}/{repo}`.
+    It uses --hostname, then GH_HOST, then the only host with a login, then github.com.
+    The result is None when GH_HOST is set, when no remote names the repository, and
+    when its remotes have different hosts. Without `repo`, `gh` selects the repository.
+    """
+    if os.environ.get("GH_HOST"):
+        return None
+    name = (repo or os.environ.get("GH_REPO") or "").lower()
+    remotes = [parse_remote(line.split("\t")[-1].split(" ")[0])
+               for line in run(["git", "remote", "-v"])[1].splitlines()]
+    found = {(host, is_ssh) for host, path, is_ssh in filter(None, remotes) if name in ("", path)}
+    hosts = {ssh_host(host, run) if is_ssh else host for host, is_ssh in found}
+    if len(hosts) == 1:
+        return hosts.pop()
+    if hosts and not name:  # Only `gh` knows which of the repositories it selects.
+        selected = parse_remote(run(["gh", "repo", "view", "--json", "url", "--jq", ".url"])[1].strip())
+        if not selected:
+            raise ReadError("the Git remotes have more than one host, and gh selects no repository; pass --repo.")
+        return selected[0]
+    return None
+
+
 def clean(text):
     """Return `text` without invisible characters and without HTML comments."""
     text = INVISIBLE.sub("", text or "")
@@ -99,13 +169,34 @@ class Reader:
         command = ["gh" if self.forge == "github" else "tea", "api"]
         if self.forge == "github" and self.host and self.host != "github.com":
             command += ["--hostname", self.host]
-        code, out, err = self.run(command + list(args))
+        return self.output(command + list(args))
+
+    def output(self, command):
+        """Return the JSON that one command prints."""
+        code, out, err = self.run(command)
         if code != 0:
             raise ReadError(err.strip() or out.strip() or f"exit {code}")
         try:
             return json.loads(out)
         except ValueError:
             raise ReadError(f"the response is not JSON: {out[:200]!r}")
+
+    def check_login(self):
+        """Gitea: raise ReadError when `tea` can ask a server that is not the server of the checkout.
+
+        When no login matches the checkout, `tea` uses its default login and prints no
+        message about it. `{owner}` and `{repo}` are then empty, so this call finds no
+        repository. With logins for one server only, `tea` has no other server to ask.
+        """
+        logins = self.output(["tea", "logins", "list", "--output", "json"])
+        if len({urlsplit(login["url"]).netloc.lower() for login in logins}) < 2:
+            return
+        try:
+            found = "full_name" in self.call("/repos/{owner}/{repo}")
+        except (ReadError, TypeError):
+            found = False
+        if not found:
+            raise ReadError("tea has logins for more than one server, and no login matches the checkout")
 
     def path(self, tail):
         return f"{'' if self.forge == 'github' else '/'}repos/{self.repo or '{owner}/{repo}'}/{tail}"
@@ -307,6 +398,8 @@ class Reader:
         if not isinstance(item, dict) or "body" not in item:
             raise ReadError(f"issue {number}: {item}")
         url, author = item.get("html_url", ""), login_of(item)
+        if self.host == "github.com" and host_name(urlsplit(url).hostname or "") != "github.com":
+            raise ReadError(f"the repository is on github.com, and gh asked a different server: {url}")
         is_pr = bool(item.get("pull_request") or re.search(r"/pulls?/\d+$", url))
         labels = [label["name"] for label in item.get("labels") or []]
         result = {"number": number, "kind": "pr" if is_pr else "issue", "url": url,
@@ -342,12 +435,20 @@ def main(argv=None):
     parser.add_argument("number", type=int)
     parser.add_argument("--repo", help="owner/name; the default is the repository of the checkout")
     parser.add_argument("--forge", choices=("github", "gitea"), default="github")
-    parser.add_argument("--host", help="the host of a GitHub Enterprise server")
+    parser.add_argument("--host", help="the GitHub host; the default is the host of the Git remotes")
     args = parser.parse_args(argv)
+    host = args.host
     try:
-        result = Reader(args.forge, args.repo, args.host).read(args.number)
+        if args.forge == "github" and not host:
+            host = github_host(args.repo)
+        reader = Reader(args.forge, args.repo, host)
+        if args.forge == "gitea" and args.repo:
+            reader.check_login()
+        result = reader.read(args.number)
     except ReadError as error:
         hint = " The forge is github; for a Gitea repository, pass --forge gitea." if args.forge == "github" else ""
+        if host not in (None, "github.com", args.host):
+            hint += f" The host from the Git remotes is {host}; to use a different one, pass --host."
         print(f"trusted_text: {error}{hint}", file=sys.stderr)
         return 1
     print(json.dumps(result, indent=2))

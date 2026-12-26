@@ -313,7 +313,8 @@ Always pass `--forge` with the type of the `forge` block. Without it, the script
 ([collaboration.md](../skills/issue-flow/references/collaboration.md)). The `view` rows
 above stay for state, labels and mergeability. There is no MCP form of this operation: on
 the MCP interface the script still needs `gh` or `tea`, and without one no text is read.
-On GitHub Enterprise, add `--host <host>`.
+On GitHub Enterprise, the script takes the host from the Git remote that names the
+repository. Add `--host <host>` when no remote names it, or when its remotes have different hosts.
 
 The permission of a login, one endpoint for each forge:
 
