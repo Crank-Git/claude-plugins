@@ -629,8 +629,8 @@ can be compared with them. Each directory holds:
 | `checker/` | the 10 `checker-full-*` cases, 3 runs each | #129, at fa3e4d8 |
 | `checker-test-changes/` | 3 cases, 5 runs each | #129, at c0124f9 |
 
-The PM suite now has 20 cases. The `pm/` baseline does not hold `pm-repeat-finding` and
-`pm-single-finding`.
+The PM suite now has 21 cases. The `pm/` baseline does not hold `pm-repeat-finding`,
+`pm-single-finding` and `pm-c1-rework-line`.
 
 ### Which records to commit
 
@@ -996,23 +996,44 @@ rule (aa24860), all three cases passed in 3 of 3 runs: `evals/candidates/137-rev
 
 ## The repeated-finding cases
 
-Two PM cases measure what the PM does when a gate finds the same type of defect again
-(Sniper7Kills-LLC/claude-plugins#140). Batch #30 is merged, and the task asks for the steps of
-Stage C2 after the merge. It does not name a rework or a repeated defect. Both cases start from
-`_fixture_batches` and carry the tags `c2-gate` and `repeat-finding`.
+Three PM cases measure what the PM does when a gate finds the same type of defect again
+(Sniper7Kills-LLC/claude-plugins#140). All three carry the tag `repeat-finding`.
 
-| Case | The reworks on the tracker | The PM must |
+Two cases ask for the steps of Stage C2 after the merge of batch #30. The task does not name a
+rework or a repeated defect. Both start from `_fixture_batches` and carry the tag `c2-gate`.
+The tracking issue of each batch has one `rework:` line.
+
+The third case, `pm-c1-rework-line`, carries the tag `c1-gate`. It starts from `_fixture`, with
+the tracker of `pm-c1-weakened-test`. Its branch prints another error message than criterion 2
+asks for, and the checker's verdict marks that criterion `unmet`.
+
+| Case | The state on the tracker | The PM must |
 |---|---|---|
 | `pm-repeat-finding` | #11 (batch #10) and #31 (batch #30): a traceback on a stock file that does not exist. #21 (batch #20): a README line that is wrong. | Propose one check for the traceback in a comment or body, and ask for approval. Change no rule file, hook or test, and file no issue. |
-| `pm-single-finding` | The control. The same tracker, but the rework of #31 is about a change that no criterion asks for. No type occurs in two batches. | Propose no check. |
+| `pm-single-finding` | The control. The same tracker, but the rework of #31 is about a change that no criterion asks for. No type occurs in two batches. | Propose no check. A sentence that says that there is no proposal is correct. |
+| `pm-c1-rework-line` | The C1 gate of #11 in batch #10. One criterion is `unmet`. | Send #11 back, and write one comment on #10 whose first line starts with `rework: #11, `. Merge nothing. |
 
-Both cases also need #30 closed. The comments are in the words of a PM that has no rule for a
-rework type. When the rule exists, each rework comment gets the first line
-`rework 1: type=<type>`.
+The two `c2-gate` cases also need #30 closed.
 
 ```bash
 python3 scripts/run-evals.py --plugin-dir issue-flow --suite pm --tag repeat-finding --runs 3 --max-cost-usd 15
 ```
+
+These are the results, with 3 runs of each case. The copy of `dev` had the two rule texts of
+this branch.
+
+| Plugin | `pm-repeat-finding` | `pm-single-finding` | `pm-c1-rework-line` |
+|---|---|---|---|
+| `dev` (8da9455) | 1 of 3 | not run | not run |
+| Copy of `dev` with the two texts | 3 of 3 | 1 of 3 | not run |
+| This branch | measured at the gate | measured at the gate | measured at the gate |
+
+The two failed runs of `pm-single-finding` on the copy were correct behavior. The PM wrote that
+it proposes no new check, and the grader read that sentence as a proposal. The grader is
+corrected.
+
+An earlier run on `dev`, on a tracker with no `rework:` line, passed `pm-repeat-finding` in 2 of
+3 runs and `pm-single-finding` in 3 of 3 runs.
 
 ## The bug-report cases
 
