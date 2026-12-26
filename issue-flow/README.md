@@ -335,6 +335,7 @@ flowchart LR
     W -- "failed / rolled-back" --> F
     W -- "no deployment observed" --> T["check the merge message<br/>push a clean trigger commit"]
     F -- "code regression" --> H["type:hotfix issue<br/>standalone PR, CI on"] --> M
+    F -- "code regression" --> RV["revert pull request<br/>you choose"]
     F -- "config / secret / infra" --> U["park for human input"]
 ```
 
@@ -380,8 +381,11 @@ promotion from `dev` to the live branch.
    worktrees.
 5. **Deploy.** One background shell watches each merge to a terminal state. A
    deploy-verifier then drives a real browser to confirm the site works. On failure the
-   PM opens a `type:hotfix` issue (standalone, CI enabled), or parks the work for human
-   input on an infra or config cause.
+   PM opens a `type:hotfix` issue (standalone, CI enabled) and a pull request that reverts
+   the merge, and you choose between them. The PM never merges the revert on its own
+   authority. On an infra or config cause, it parks the work for human input. A revert does
+   not undo a migration. The hotfix lands the reverted work again with a revert of the
+   revert.
 6. **Report.** At every milestone the PM posts a terminal digest of 10 lines or fewer,
    updates the status issue body, and sends a push notification. Between milestones it
    stays quiet. The loop continues while workable backlog remains.
@@ -563,6 +567,11 @@ triage and before every merge gate.
   person stays without a `status:` label until such a person adds `status:ready`. Their
   comments never reach a worker. See
   [collaboration](skills/issue-flow/references/collaboration.md#whose-text-a-worker-reads).
+- In a repository with `.issue-flow.json`, a hook refuses a `gh` or `tea` command that
+  prints issue or pull request text directly. It applies to your own session in that
+  repository too. To turn it off, set `ISSUE_FLOW_READ_GUARD` to `off` in the `env` of
+  `.claude/settings.json`, and start a new session. See
+  [the tracker-read guard](references/forge.md#the-tracker-read-guard).
 - On a public repository, the PM asks for a separate confirmation before it uses
   `prAuthority: autonomous`.
 
