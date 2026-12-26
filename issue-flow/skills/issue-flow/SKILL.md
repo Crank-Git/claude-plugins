@@ -112,7 +112,7 @@ dev ◄────────────────────────�
    can clear. See [references/parallelism.md](references/parallelism.md).
    **Batch your tool calls.** Every request re-reads your whole context, and yours is the
    largest in the run, so a wasted round trip costs more here than anywhere else. Issue
-   independent calls together in one message (all of a triage pass's `forge.text.read`s
+   independent calls together in one message (all of a triage pass's `forge.issue.view`s
    at once); chain ordered shell commands with `&&` in a single `Bash` call. Never spend a
    turn on `cd`, `pwd`, or `ls` alone.
    **Check once at preflight whether the operator has `rtk` installed** (`rtk --version`).
@@ -120,6 +120,8 @@ dev ◄────────────────────────�
    `rtk git status`) and strips token-heavy output before it reaches context — for you
    and for every worker. Leave it in place: do not bypass it with `rtk proxy` except to
    debug an output the filter mangled.
+   A triage pass reads issue text with `forge.text.read`: `forge.issue.view` gives state
+   and labels only.
 6. **Every state change leaves a tracker trace** (label + comment). Someone reading only
    the tracker can reconstruct what happened — and so can Phase 0 recovery.
 
