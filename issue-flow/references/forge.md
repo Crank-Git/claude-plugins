@@ -128,8 +128,8 @@ Whenever you add a `status:` label, name the one you are removing in the same ca
 **Use `forge.issue.view` and `forge.pr.view` for state and labels, never for text.** The
 `gh` and `tea` forms give no body and no comments. The MCP tools `issue_read` and
 `pull_request_read` can return them, so do not read text from their results. A list tool can
-return them too: `list_repo_issues` of `gitea-mcp` before 1.0.0 returns whole issues.
-`list_issues`, its name from 1.0.0 on, returns no body (source of 1.14.0). Read text with [`forge.text.read`](#trusted-text). To change a body, see
+return them too: `list_repo_issues` of `gitea-mcp` 0.9.0 returns whole issues.
+`list_issues`, its name from 1.0.0 on, returns no body in 1.14.0. Read text with [`forge.text.read`](#trusted-text). To change a body, see
 [*Edit a body*](#edit-a-body).
 
 **`forge.issue.view` reads one issue, not the whole tracker.** `tea api
