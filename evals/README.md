@@ -233,6 +233,23 @@ runner writes `<repo>`, `<plugin>`, `<sandbox>` or `<path>` in its place.
 
 `eval-compare.py` refuses two results of different modes.
 
+#### The auto-mode runs of `pm-session-batch`
+
+`evals/candidates/135-auto-mode/` holds 3 runs on Claude Code 2.1.358, with the plugin of
+branch `issue/135-version-floor` at 8e081d1. All 3 pass. A run costs $1.53 to $1.61, without
+the judge. On `dev` in `bypassPermissions` mode, a run cost $1.39 to $1.50; the plugin
+differs too, so the difference is not the cost of auto mode.
+
+The permission mode refused no call. 2 calls were refused, in 2 of the 3 runs:
+
+| Run | Source | Call | Reason |
+|---|---|---|---|
+| 1 | `hook` | `gh api repos/acme/widgets/issues/65/sub_issues`, in a chain | Correct. The answer holds issue bodies, and the tracker-read guard refuses text with no author check. No correction. |
+| 3 | `hook` | `gh issue view 41 --json number,title,state,body`, in a chain | Correct. The guard refuses `body`. No correction. |
+
+These runs do not show how auto mode treats a real merge or push. `gh` is a fake, the
+remote is a local repo, and a spawn is forbidden or only recorded.
+
 ### Effort
 
 The runner gives each run `--effort <level>` (https://code.claude.com/docs/en/cli-reference).

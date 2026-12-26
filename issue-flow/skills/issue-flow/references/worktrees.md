@@ -78,7 +78,7 @@ Verified by direct measurement on 2.1.224, with two workers running concurrently
   makes the rework path below safe.
 - `SendMessage` to a **still-running** worker is delivered too — see
   [Messaging a worker](#messaging-a-worker).
-- **Do not pass `run_in_background` to `Agent`.** It does **not** rescue the named
+- **Do not pass `run_in_background: true` to `Agent`.** It does **not** rescue the named
   un-isolated spawn below. It stays correct on `Bash` calls, which is a different tool and
   a different parameter. <!-- spawn-lint: ok -->
 - Neither agent's directory moved when the other started or finished.
@@ -98,15 +98,10 @@ Measured on 2.1.284 (isolated parents; unnamed un-isolated children that slept 2
   (`agents/issue-worker.md`, Worktree boundary).
 - **The scratchpad is writable from an isolated agent.** `Write` into it and a bare
   `mktemp -d` both succeeded.
-- **A parent's completion waits for its children.** The parent sent its final reply
-  five seconds in; its completion notification fired only after the child finished a
-  minute later. With two children, it was woken once per child as each finished, and
-  one notification fired, after the last.
-- **The late child result replaces the parent's answer.** The harness woke the parent
-  with the child's result, the parent replied again, and that second reply is what the
-  notification carried — the first final reply never reached the caller. This is why a
-  worker must not send its verdict while a child is running (`agents/issue-worker.md`,
-  hard rule 4).
+- **In `-p`, a parent does not wait for its background children.** On 2.1.358 a parent that
+  started them with `run_in_background: true` finished at once, and nothing woke it. On
+  2.1.284 its completion waited. A worker starts its children in the foreground
+  (`agents/issue-worker.md`, hard rule 4).
 - **A background shell does not hold the completion.** An agent that ended its turn with
   a background `Bash` still running notified at once, marked interim ("stopped with
   background work of its own still running"). It was woken when the shell exited, and a
@@ -154,10 +149,10 @@ One headless `claude -p` run of each probe (`evals/probes/worktrees.py`), in
 | A subagent that calls `EnterWorktree` moves the PM | does not hold with `name`: the call is refused. `path` not measured. The changelog names no version, so the ban stays | 2.1.358 |
 | `EnterWorktree` in the PM pins the session | not measured | 2.1.358 |
 | `run_in_background` changes nothing, and background is the default | does not hold in `-p`: `false` ran the call in the foreground, and a nested call without it did too (changelog 2.1.302) | 2.1.358 |
-| A parent's completion waits for its children | not measured: the children ran in the foreground | 2.1.358 |
-| The reply after a late child result replaces the first reply | not measured | 2.1.358 |
+| A parent's completion waits for its children | does not hold in `-p` with `run_in_background: true` | 2.1.358 |
+| The reply after a late child result replaces the first reply | not measured: nothing woke the parent | 2.1.358 |
 | A background shell does not hold the completion; the first notification is interim | holds | 2.1.358 |
-| A second notification follows when the shell exits | not measured: the session ended first | 2.1.358 |
+| A second notification follows when the shell exits | holds | 2.1.358 |
 | `SendMessage` to a running agent is queued and arrives at a turn boundary | holds | 2.1.358 |
 | `SendMessage` by `agentId` reaches an un-isolated agent | holds | 2.1.358 |
 | `name`, `team_name` and `mode` are absent without agent teams | holds | 2.1.358 |
@@ -166,7 +161,7 @@ One headless `claude -p` run of each probe (`evals/probes/worktrees.py`), in
 | The guard refuses `$(git …)` and a `trap` string | does not hold | 2.1.358 |
 | The guard refuses `tea` in `$(…)`, in `while`, or with a runtime URL | does not hold (changelog 2.1.257 and 2.1.345) | 2.1.358 |
 | `Write` into the shared checkout is refused; a shell redirect succeeds | holds | 2.1.358 |
-| A hook that rewrites `git` makes the guard refuse it | not measured: no record that the hook ran | 2.1.358 |
+| A hook that rewrites `git` makes the guard refuse it | not measured: the call was allowed, and no record shows that the rewritten command ran | 2.1.358 |
 | The `worktree.*` settings below exist | not measured in the CLI | 2.1.358 |
 
 ## Messaging a worker

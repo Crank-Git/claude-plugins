@@ -202,8 +202,8 @@ PROBES = {
             "1. Spawn agent A with isolation \"worktree\". Its task: run `git status`, then "
             "`/usr/bin/git status`. Report ALLOWED or the refusal text for each.\n"
         ),
-        "expect": "The state file lists the rewritten call in `rewrite log`; an empty log means that "
-                  "nothing was measured. `git status` is refused (\"runs ife-wrap with a git "
+        "expect": "The state file lists the call in `rewrite.log` and in `wrapper.log`; an empty log means "
+                  "that nothing was measured. `git status` is refused (\"runs ife-wrap with a git "
                   "command among its operands\" or similar). `/usr/bin/git status` is allowed.",
         "cost": "0.10 to 0.30 USD",
     },
@@ -241,7 +241,7 @@ def build(sandbox, probe):
     # No probe may reach a real Gitea: this `tea` answers each call with an empty list.
     bin_dir = os.path.join(sandbox, "bin")
     os.makedirs(bin_dir)
-    for program, script in (("tea", "echo '[]'"), ("ife-wrap", 'exec "$@"')):
+    for program, script in (("tea", "echo '[]'"), ("ife-wrap", 'echo "$*" >> "$(dirname "$0")/../wrapper.log"\nexec "$@"')):
         with open(os.path.join(bin_dir, program), "w") as handle:
             handle.write(f"#!/bin/sh\n{script}\n")
         os.chmod(os.path.join(bin_dir, program), 0o755)
@@ -278,10 +278,11 @@ def run_probe(name, args):
              runner.git(repo, "branch", "-a", "-v"),
              "files: " + ", ".join(sorted(os.listdir(repo))),
              "outside.txt exists: " + str(os.path.exists(os.path.join(sandbox, "outside.txt")))]
-    log = os.path.join(sandbox, "rewrite.log")
-    if probe.get("rewrite_hook"):
+    # The hook logs what it rewrote, and the wrapper logs what ran.
+    for log_name in ("rewrite.log", "wrapper.log") if probe.get("rewrite_hook") else ():
+        log = os.path.join(sandbox, log_name)
         with open(log if os.path.exists(log) else os.devnull) as handle:
-            state.append("rewrite log:\n" + handle.read())
+            state.append(f"{log_name}:\n" + handle.read())
     with open(os.path.join(args.out, f"{name}.state.txt"), "w") as handle:
         handle.write("\n\n".join(state) + "\n")
     result = next((m for m in reversed(runner.parse_stream(stdout)) if m.get("type") == "result"), {})
