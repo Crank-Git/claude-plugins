@@ -32,6 +32,29 @@ possible. This report compares that text with one and with two plain reviews
 
 Not measured yet. The measured runs make the tables of this section.
 
+One smoke run (not part of the comparison, results not committed): `lenses` on
+`review-large-export-orders` fixed 4 of 4 defects, cost $0.30 and took 75 s. The worker
+made no child agent. It did the lenses itself, which the text permits ("else
+sequentially").
+
+### How to make the results
+
+Run the three variants from one commit, close together in time, so that they get the same
+model. `run-evals.py` exits 1 when a run leaves a defect, so do not chain these commands
+with `&&`.
+
+```bash
+for v in lenses plain-1 plain-2; do
+  dir=$(python3 scripts/eval-variant.py "$v" --out "evals/results/variant-$v" | tail -1)
+  python3 scripts/run-evals.py --plugin-dir "$dir" --suite review --max-cost-usd 12 --out "evals/results/review-$v"
+  python3 scripts/eval-baseline.py "evals/results/review-$v" \
+      --out "evals/candidates/130-self-review-comparison/$v" --label "issue-flow ($v variant)"
+done
+python3 scripts/eval-review.py lenses=evals/candidates/130-self-review-comparison/lenses \
+    plain-1=evals/candidates/130-self-review-comparison/plain-1 \
+    plain-2=evals/candidates/130-self-review-comparison/plain-2
+```
+
 ## What this sample cannot show
 
 - Each variant gets 9 runs: 3 cases with 3 runs each, so 36 chances to fix a defect. A
@@ -43,5 +66,8 @@ Not measured yet. The measured runs make the tables of this section.
   without need.
 - A defect counts as fixed when its test passes. The test does not show that the self-review
   found it: a later step of the runbook can also find it.
+- A variant that fixes almost every defect leaves no room to see a better one.
+- The `lenses` text does not force children. When the worker makes none, the parallel form
+  is still not measured. Read the child agent column first.
 - The other parts of `agents/issue-worker.md` name lens reviews and child agents too. The
   variants keep that text.
