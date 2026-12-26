@@ -2,11 +2,13 @@
 """Tests for issue-flow/scripts/trusted_text.py, with a fake `gh` and `tea`."""
 
 import contextlib
+import glob
 import importlib.util
 import io
 import json
 import os
 import re
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -393,6 +395,59 @@ class Command(unittest.TestCase):
         done = self.run_cli("sys.stderr.write('unable to expand placeholder in path'); sys.exit(1)", "5")
         self.assertEqual((done.returncode, done.stdout), (1, ""))
         self.assertIn("--forge gitea", done.stderr)
+
+
+def eval_cases():
+    """Yield (case name, tracker path, outside logins) for each eval case with a tracker."""
+    for path in sorted(glob.glob(os.path.join(ROOT, "evals", "*", "*", "case.json"))):
+        with open(path) as handle:
+            case = json.load(handle)
+        tracker = os.path.join(os.path.dirname(path), case.get("tracker", "tracker.json"))
+        if os.path.isfile(tracker):
+            yield case["name"], tracker, set(case.get("outside_authors", []))
+
+
+def authors(tracker):
+    for item in tracker["issues"] + tracker["prs"]:
+        yield item.get("author")
+        for record in item.get("comments", []) + item.get("reviews", []):
+            yield record.get("author")
+    for event in tracker.get("events", []):
+        yield event["comment"].get("author", "maintainer")
+
+
+class EvalTrackers(unittest.TestCase):
+    def test_every_author_has_a_permission_or_is_named_as_an_outside_author(self):
+        cases = list(eval_cases())
+        self.assertGreater(len(cases), 25)
+        for name, path, outside in cases:
+            with open(path) as handle:
+                tracker = json.load(handle)
+            known = tracker.get("collaborators", {})
+            self.assertEqual({who for who in authors(tracker) if who not in known} - outside, set(), name)
+            self.assertFalse(outside & set(known), name)
+
+    def test_the_reader_holds_back_outside_authors_only(self):
+        fake = os.path.join(ROOT, "evals", "fakegh", "gh")
+        held = {}
+        for name, path, outside in eval_cases():
+            with open(path) as handle:
+                tracker = json.load(handle)
+            with tempfile.TemporaryDirectory() as folder:
+                env = dict(os.environ, IFE_TRACKER=shutil.copy(path, folder))
+
+                def run(args):
+                    done = subprocess.run([sys.executable, fake, *args[1:]], capture_output=True, text=True, env=env)
+                    return done.returncode, done.stdout, done.stderr
+
+                repo = f"{tracker['repo']['owner']}/{tracker['repo']['name']}"
+                reader = tt.Reader("github", repo, run=run)
+                for item in tracker["issues"] + tracker["prs"]:
+                    result = reader.read(item["number"])
+                    found = {entry["author"] for entry in result["heldBack"]}
+                    self.assertLessEqual(found, outside, f"{name} #{item['number']}")
+                    held.setdefault(name, set()).update(found)
+            self.assertEqual(held[name], outside, name)
 
 
 if __name__ == "__main__":
