@@ -335,6 +335,7 @@ the reviews of an issue or a pull request. These are the forms:
 - `gh issue list`, `gh pr list`, `gh pr status` and `gh search` with such a field;
 - a `gh api` or `tea api` GET of an issue, a pull request, its comments or its reviews,
   and a GraphQL query that selects a body;
+- a GET of an event feed of a repository, which holds whole issues and comments;
 - `tea issues <n>`, `tea pr <n>`, `tea comments <n>`, and a `tea` list with a `body` or
   `comments` field.
 

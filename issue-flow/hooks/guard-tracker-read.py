@@ -30,7 +30,7 @@ SHELLS = {"bash", "sh", "zsh", "dash"}
 # Words that can stand in front of a program and do not change what it prints.
 KEYWORDS = {"!", "{", "}", "if", "then", "elif", "else", "while", "until", "do", "time", "coproc"}
 WRAPPERS = {"rtk", "env", "command", "exec", "nohup", "nice", "timeout", "gtimeout", "stdbuf",
-            "sudo", "xargs", "find", "caffeinate"}
+            "sudo", "xargs", "find", "caffeinate", "watch", "parallel"}
 TEXT_FIELDS = {"body", "comments", "reviews", "latestReviews"}
 
 GH_VALUES = {"-R", "--repo", "--json", "-q", "--jq", "-t", "--template", "-X", "--method",
@@ -241,6 +241,9 @@ def program_words(words):
     index = 0
     while index < len(words):
         word = words[index]
+        if word == "function":
+            index += 2
+            continue
         if re.match(r"\w+(\[[^\]]*\])?\+?=", word) or word in KEYWORDS:
             index += 1
             continue
@@ -326,17 +329,47 @@ def metadata_filter(expression):
             return token in ("sort_by", "first", "last", "map", "select")
         return False
 
+    # `[...] | length` prints a count, so the array can hold whole records.
+    counted = {close for close in openers if tokens[close] == "]" and tokens[close + 1:close + 3] == ["|", "length"]}
+
     for index, token in enumerate(tokens):
+        previous = tokens[index - 1] if index else None
         following = tokens[index + 1] if index + 1 < len(tokens) else None
-        if token == ".." or token.startswith("@") or token == "$ENV" or "\\(" in token:
+        if token == ".." or (token.startswith("@") and token not in ("@tsv", "@csv")) or token == "$ENV":
             return False
+        if token.startswith('"'):
+            # A quoted name is a field name too: `."body"` and `{"body"}`.
+            key = previous in ("{", ",") and following in (",", "}")
+            if previous == "." or (key and token[1:-1] not in SAFE_FIELDS):
+                return False
+            if not all(metadata_filter(part) for part in interpolations(token)):
+                return False
         if re.match(r"\.[A-Za-z_]", token) and token[1:] not in SAFE_FIELDS:
+            tested = following in ("==", "!=") or tokens[index + 1:index + 3] == ["|", "not"]
+            # The title of a milestone, and whether an issue is a pull request.
+            if not (token == ".milestone" and following == ".title" or token == ".pull_request" and tested):
+                return False
+        if token == "error" and following != "(":  # A bare `error` prints its input.
             return False
         if re.match(r"[A-Za-z_]", token) and token not in JQ_WORDS | SAFE_FIELDS and following != ":":
             return False
-        if token in (",", ")", "]", "}", "end", "else", "+", "-", "*", "//") and whole_record(index - 1):
+        if token in (",", ")", "]", "}", "end", "else", "+", "-", "*", "//") and index not in counted \
+                and whole_record(index - 1):
             return False
     return not stack and bool(tokens) and not whole_record(len(tokens) - 1)
+
+
+def interpolations(string):
+    """Return the expression of each `\\(...)` in a jq string."""
+    parts, at = [], string.find("\\(")
+    while at >= 0:
+        depth, end = 1, at + 2
+        while end < len(string) and depth:
+            depth += {"(": 1, ")": -1}.get(string[end], 0)
+            end += 1
+        parts.append(string[at + 2:end - 1])
+        at = string.find("\\(", end)
+    return parts
 
 
 def api_read(forge, endpoint, flags, piped):
@@ -356,7 +389,9 @@ def api_read(forge, endpoint, flags, piped):
         return False
     path = re.sub(r"^https?://[^/]+", "", endpoint.split("?")[0]).strip("/")
     path = re.sub(r"^api/v\d+/", "", path)
-    if path != "search/issues" and not path.endswith("/issues/search"):
+    # The event feeds of a repository hold whole issues and comments.
+    feed = re.search(r"(?:^|/)repos/(?:[^/]+/){1,2}(?:issues/)?events(?:/\d+)?$", path)
+    if not feed and path != "search/issues" and not path.endswith("/issues/search"):
         match = re.search(r"(?:^|/)repos/.+?/(?:issues|pulls)(/.*)?$", path)
         if not match:
             return False
