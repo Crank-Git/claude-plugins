@@ -92,6 +92,7 @@ class Reader:
         self.forge, self.repo, self.host, self.run = forge, repo, host, run
         self.permissions, self.lookups = {}, {}
         self.writers = False  # False: not read yet. None: not usable.
+        self.own = False  # The login of the Gitea token. False: not read yet.
 
     def call(self, *args):
         """Return the JSON of one `gh api` or `tea api` call."""
@@ -151,7 +152,31 @@ class Reader:
                     self.lookups[login] = "assignees list"
             except ReadError as error:
                 print(f"trusted_text: no permission for {login}: {error}", file=sys.stderr)
+            if self.forge == "gitea" and self.permissions[login] not in WRITE["gitea"]:
+                self.own_permission(login)
         return self.permissions[login]
+
+    def own_permission(self, login):
+        """Gitea: when `login` is the login of the token, read its access to the code.
+
+        The permission endpoint answers `read` for a person whose write access comes
+        from a team only. The repository record counts the teams, but only for the
+        login of the token.
+        """
+        try:
+            if self.own is False:
+                self.own = None
+                self.own = self.call("/user")["login"].lower()
+            if login.lower() != self.own:
+                return
+            rights = self.call(self.path("").rstrip("/"))["permissions"]
+            for name, permission in (("admin", "admin"), ("push", "write")):
+                if rights.get(name) is True:
+                    self.permissions[login] = permission
+                    self.lookups[login] = "repository permissions of the token"
+                    return
+        except (ReadError, AttributeError, KeyError, TypeError) as error:
+            print(f"trusted_text: no access record for {login}: {error}", file=sys.stderr)
 
     def assignees(self):
         """Return the Gitea logins with write access from the assignees list, or None.

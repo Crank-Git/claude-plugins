@@ -329,7 +329,10 @@ The permission of a login, one endpoint for each forge:
   [`GET /repos/{owner}/{repo}/assignees`](https://docs.gitea.com/api/1.25/operations/repo-get-assignees/).
   [`GET /repos/{owner}/{repo}/teams`](https://docs.gitea.com/api/1.25/operations/repo-list-teams/)
   tells whether an organization owns the repository
-  ([collaboration.md](../skills/issue-flow/references/collaboration.md)).
+  ([collaboration.md](../skills/issue-flow/references/collaboration.md)). For the login of
+  the token ([`GET /user`](https://docs.gitea.com/api/1.25/operations/user-get-current/)), it
+  also reads `permissions` from
+  [`GET /repos/{owner}/{repo}`](https://docs.gitea.com/api/1.25/operations/repo-get/).
 
 The script also reads the
 [issue events](https://docs.github.com/en/rest/issues/events#list-issue-events) and

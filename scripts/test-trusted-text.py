@@ -303,6 +303,8 @@ class WriteCollaborator(unittest.TestCase):
             self.calls.append(path)
             if path.endswith("/permission"):
                 return 0, permission, ""
+            if path == "/user":
+                return 0, json.dumps({"login": "someone-else"}), ""
             return 0, {"teams": teams, "assignees": assignees}[path.rsplit("/", 1)[1]], ""
 
         return tt.Reader(forge, run=run)
@@ -331,7 +333,7 @@ class WriteCollaborator(unittest.TestCase):
         for permission in (json.dumps({"permission": "read"}), message("user does not exist [uid: 0, name: x]")):
             reader = self.reader(permission=permission)
             self.assertFalse(reader.can_write("writer"))
-            self.assertEqual([path.rsplit("/", 1)[1] for path in self.calls], ["permission"])
+            self.assertEqual([path.rsplit("/", 1)[1] for path in self.calls], ["permission", "user"])
 
     def test_github_has_no_second_lookup(self):
         self.assertFalse(self.reader(forge="github").can_write("writer"))
@@ -352,6 +354,76 @@ class WriteCollaborator(unittest.TestCase):
         self.assertEqual((result["accepted"], result["permission"]), (True, "write"))
         self.assertEqual(result["lookups"], {"kim": "assignees list"})
         self.assertEqual(read(Fake(issue("kim")))["lookups"], {"kim": "permission endpoint"})
+
+
+class OwnLogin(unittest.TestCase):
+    """The login of the token. The bodies are those of Gitea 1.25.3."""
+
+    TEAMS = json.dumps([{"name": "Owners", "permission": "owner"}])
+
+    def reader(self, rights, permission=None, login="Kim", forge="gitea"):
+        """`rights` is the `permissions` object of the repository, or a whole body."""
+        permission = permission or json.dumps({"permission": "read"})
+        body = rights if isinstance(rights, str) else json.dumps({"name": "gears", "permissions": rights})
+        self.calls = []
+
+        def run(args):
+            path = args[-1].partition("?")[0]
+            self.calls.append(path)
+            if path.endswith("/permission"):
+                return 0, permission, ""
+            if path == "/user":
+                return 0, json.dumps({"id": 3, "login": login}), ""
+            if path == "/repos/{owner}/{repo}":
+                return 0, body, ""
+            if path.endswith("/teams"):
+                return 0, self.TEAMS, ""
+            return 1, "", f"unexpected {path}"
+
+        return tt.Reader(forge, run=run)
+
+    def test_push_access_of_a_team_is_write_access_for_the_own_login(self):
+        for permission in (None, REFUSED):
+            reader = self.reader({"admin": False, "push": True, "pull": True}, permission=permission)
+            self.assertTrue(reader.can_write("kim"))
+            self.assertEqual(reader.permissions["kim"], "write")
+            self.assertEqual(reader.lookups["kim"], "repository permissions of the token")
+
+    def test_admin_access_is_reported_as_admin(self):
+        reader = self.reader({"admin": True, "push": True, "pull": True})
+        self.assertEqual(reader.permission("kim"), "admin")
+
+    def test_no_push_access_is_no_write_access(self):
+        # A team with write access to issues only, or with read access.
+        reader = self.reader({"admin": False, "push": False, "pull": True})
+        self.assertFalse(reader.can_write("kim"))
+
+    def test_no_other_login_gets_the_access_of_the_token(self):
+        reader = self.reader({"admin": True, "push": True, "pull": True})
+        self.assertFalse(reader.can_write("lee"))
+        self.assertNotIn("/repos/{owner}/{repo}", self.calls)
+
+    def test_a_failed_lookup_of_the_own_access_is_no_write_access(self):
+        for body in (message("Not Found"), "null", "", json.dumps({"permissions": None}),
+                     json.dumps({"permissions": {"push": "true"}})):
+            self.assertFalse(self.reader(body).can_write("kim"))
+        self.assertFalse(self.reader({"push": True}, login=None).can_write("kim"))
+
+    def test_the_own_issue_of_a_team_writer_is_accepted(self):
+        def run(args):
+            path = args[-1].partition("?")[0]
+            answers = {"/user": {"login": "kim"}, "/repos/{owner}/{repo}": {"permissions": {"push": True}},
+                       "/repos/{owner}/{repo}/issues/5": issue("kim", labels=()),
+                       "/repos/{owner}/{repo}/issues/5/comments": []}
+            return 0, json.dumps(answers.get(path, {"permission": "read"})), ""
+
+        result = tt.Reader("gitea", run=run).read(5)
+        self.assertEqual((result["accepted"], result["permission"]), (True, "write"))
+
+    def test_github_reads_neither_the_token_login_nor_the_repository(self):
+        reader = self.reader({"push": True}, forge="github")
+        self.assertFalse(reader.can_write("kim"))
+        self.assertEqual(len(self.calls), 1)
 
 
 class Sanitize(unittest.TestCase):

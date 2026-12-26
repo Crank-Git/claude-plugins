@@ -39,20 +39,23 @@ failed lookup, an unknown login and a deleted account count as no write access.
 | Comment or review by a person with write access | The text, unchanged |
 | Comment or review by a different person, `finding:` comments included | Nothing. `heldBack` has the author and the URL |
 
-**Gitea: a token that is not an administrator token.** Gitea then refuses the permission
-of a different person. For a repository that a user owns, the script reads the assignees
-list, which has the owner and the collaborators with write access. `lookups` in the output
-says which of the two gave each permission. When both fail, the person has no write access.
+**Gitea.** `lookups` in the output says which lookup gave each permission.
 
-**Gitea: a repository of an organization.**
+- **The login of the token.** When the permission endpoint does not give write access, the
+  script reads the access of that login in the repository record. It counts teams: `push`
+  is write access to the code. A team that writes to issues only does not give it.
+- **A different person, token without administrator rights.** Gitea refuses the permission
+  endpoint. For a repository that a user owns, the script reads the assignees list, which
+  has the owner and the collaborators with write access.
 
-- The script does not use the assignees list, because Gitea also lists a team member who
-  can only read pull requests. Use an administrator token of the repository. With a
-  different token, only your own login has a permission.
-- Gitea gives `read` for a person whose write access comes from a team only, unless the
-  team has administrator access or owns the organization. This includes a team that
-  writes to issues only. The script holds back their text. To let a worker read it, add
-  the person to the repository as a collaborator with `write`.
+**What stays held back, in a repository of an organization.** Gitea also puts a team member
+who can only read pull requests in the assignees list, so the script does not use the list.
+
+- A token without administrator rights: the text of every other person, a direct `write`
+  collaborator and an owner included. To read it, use an administrator token.
+- A token with administrator rights: the text of a person whose write access comes from a
+  team only, unless the team has administrator access or owns the organization. To read
+  it, add the person to the repository as a collaborator with `write`.
 
 **Acceptance.** A person with write access adds `status:ready`. Triage adds no `status:`
 label to an issue that is not accepted, and the digest lists it. The loop does not close,
