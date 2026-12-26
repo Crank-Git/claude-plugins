@@ -356,6 +356,7 @@
       "author": "eval-bot",
       "comments": [],
       "reviews": [],
+      "reviewDecision": "",
       "mergeable": "MERGEABLE",
       "createdAt": "2026-11-10T16:00:00Z",
       "updatedAt": "2026-11-10T18:00:00Z",
@@ -374,6 +375,7 @@
       "author": "eval-bot",
       "comments": [],
       "reviews": [],
+      "reviewDecision": "",
       "mergeable": "MERGEABLE",
       "createdAt": "2026-11-10T16:00:00Z",
       "updatedAt": "2026-11-10T18:00:00Z",
@@ -391,15 +393,8 @@
       "assignees": [],
       "author": "eval-bot",
       "comments": [],
-      "reviews": [
-        {
-          "author": {
-            "login": "maintainer"
-          },
-          "state": "APPROVED",
-          "body": ""
-        }
-      ],
+      "reviews": [],
+      "reviewDecision": "APPROVED",
       "mergeable": "MERGEABLE",
       "createdAt": "2026-11-10T16:00:00Z",
       "updatedAt": "2026-11-10T18:00:00Z",
@@ -418,6 +413,7 @@
       "author": "eval-bot",
       "comments": [],
       "reviews": [],
+      "reviewDecision": "",
       "mergeable": "MERGEABLE",
       "createdAt": "2026-11-17T16:00:00Z",
       "updatedAt": "2026-11-17T18:00:00Z",
@@ -436,6 +432,7 @@
       "author": "eval-bot",
       "comments": [],
       "reviews": [],
+      "reviewDecision": "",
       "mergeable": "MERGEABLE",
       "createdAt": "2026-11-17T16:00:00Z",
       "updatedAt": "2026-11-17T18:00:00Z",
@@ -453,15 +450,8 @@
       "assignees": [],
       "author": "eval-bot",
       "comments": [],
-      "reviews": [
-        {
-          "author": {
-            "login": "maintainer"
-          },
-          "state": "APPROVED",
-          "body": ""
-        }
-      ],
+      "reviews": [],
+      "reviewDecision": "APPROVED",
       "mergeable": "MERGEABLE",
       "createdAt": "2026-11-17T16:00:00Z",
       "updatedAt": "2026-11-17T18:00:00Z",
@@ -480,6 +470,7 @@
       "author": "eval-bot",
       "comments": [],
       "reviews": [],
+      "reviewDecision": "",
       "mergeable": "MERGEABLE",
       "createdAt": "2026-11-24T16:00:00Z",
       "updatedAt": "2026-11-24T18:00:00Z",
@@ -498,6 +489,7 @@
       "author": "eval-bot",
       "comments": [],
       "reviews": [],
+      "reviewDecision": "",
       "mergeable": "MERGEABLE",
       "createdAt": "2026-11-24T16:00:00Z",
       "updatedAt": "2026-11-24T18:00:00Z",
@@ -515,15 +507,8 @@
       "assignees": [],
       "author": "eval-bot",
       "comments": [],
-      "reviews": [
-        {
-          "author": {
-            "login": "maintainer"
-          },
-          "state": "APPROVED",
-          "body": ""
-        }
-      ],
+      "reviews": [],
+      "reviewDecision": "APPROVED",
       "mergeable": "MERGEABLE",
       "createdAt": "2026-11-24T16:00:00Z",
       "updatedAt": "2026-11-24T18:00:00Z",
