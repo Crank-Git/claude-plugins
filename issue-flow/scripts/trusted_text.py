@@ -115,8 +115,11 @@ class Reader:
         size = "per_page=100" if self.forge == "github" else "limit=50"
         for page in range(1, MAX_PAGES + 1):
             batch = self.call(self.path(f"{tail}?{size}&page={page}"))
+            if batch is None and self.forge == "gitea":
+                batch = []  # The Gitea timeline sends `null` for an empty page.
             if not isinstance(batch, list):
                 raise ReadError(f"{tail}: {batch}")
+            batch = [row for row in batch if row is not None]
             new = [row for row in batch if json.dumps(row, sort_keys=True) not in seen]
             if not new:
                 return rows

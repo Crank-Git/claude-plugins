@@ -82,7 +82,9 @@ class Fake:
             if path.endswith(suffix):
                 if rows == ["fail"]:
                     return 1, "", "boom"
-                return 0, json.dumps(rows if page == 1 else []), ""
+                # The Gitea timeline sends `null` for an empty page.
+                empty = None if suffix.endswith("timeline") else []
+                return 0, json.dumps(rows if page == 1 else empty), ""
         if path.endswith("/issues/5"):
             return 0, json.dumps(self.item), ""
         return 1, "", f"unexpected {path}"
