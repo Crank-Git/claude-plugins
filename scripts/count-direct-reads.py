@@ -10,6 +10,8 @@ are not direct reads: the fake `gh` marks them with `via`. A log from a fake `gh
 without that mark counts the `gh api` calls of the script too, so do not use it.
 
 A call that the guard refused never reached the fake `gh`, so it is not counted.
+The log has no pipe, so a call that the guard allows for a `jq` command after the pipe
+is counted. Read the printed calls before you use the count.
 Exit 2: no log in a directory.
 """
 

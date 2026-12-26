@@ -5,6 +5,7 @@ import importlib.util
 import json
 import os
 import re
+import shlex
 import subprocess
 import sys
 import tempfile
@@ -122,6 +123,36 @@ REFUSED = [
     "cat <<'EOF' | bash\ngh issue view 5\nEOF",
     "gh api repositories/123/issues/5",
     "gh api repositories/123/pulls/5/comments",
+    # In double quotes the shell keeps the backslash of `\\(`, and it expands `$F` before jq runs.
+    r'''gh api repos/o/r/issues --jq ".[] | \"\(.number) \(.body)\""''',
+    r'''gh api repos/o/r/issues --jq $'.[] | "\\(.body)"\'''',
+    'gh api repos/o/r/issues/5 --jq "$F"',
+    'gh api repos/o/r/issues/5 --jq "$(cat f.jq)"',
+    "gh api repos/o/r/issues/5 --template '{{.number}}'",
+    "gh api repos/o/r/issues/5 | grep state",
+    "gh api repos/o/r/issues/5 | tee x.json | jq .number",
+    "gh api repos/o/r/issues --jq '.[]' | jq .body",
+    "tea api /repos/o/r/issues/5 | jq . --arg a null",
+    "tea api /repos/o/r/issues/5 | jq -rf state",
+    "tea api /repos/o/r/issues/5 | jq --rawfile a f '$a'",
+    "gh issue view 5 --json comments --jq '.comments'",
+    "gh issue view 5 --json comments --jq '.comments[-1].body'",
+    "gh pr view 5 --json reviews --jq '.reviews[]'",
+    "gh issue list --json number,body --jq '.[] | {number, body}'",
+    "gh api repos/o/r/issues/5/timeline --jq '.[].comments'",
+    "gh api repos/o/r/issues/5/timeline --jq '.[].comments[].body'",
+    "gh api graphql -f query='{ repository(owner:\"o\", name:\"r\") { issue(number: 5) { number: body } } }' --jq .data.repository.issue.number",
+    "gh api repos/o/r/pulls/$n/comments?x=.diff",
+    # Other endpoints that return whole issues or pull requests.
+    "gh api issues",
+    "gh api user/issues",
+    "gh api orgs/o/issues",
+    "gh api repos/o/r/issues/5/parent",
+    "gh api repos/o/r/issues/5/sub_issues",
+    "gh api repos/o/r/issues/5/dependencies/blocked_by",
+    "tea api /repos/{owner}/{repo}/issues/pinned",
+    "tea api /repos/{owner}/{repo}/issues/5/blocks",
+    "tea api /repos/{owner}/{repo}/pulls/main/issue/5-x",
 ]
 
 ALLOWED = [
@@ -208,7 +239,73 @@ ALLOWED = [
     # A mutation that the hook cannot read must pass.
     "gh api graphql -f query=\"$MUTATION\" -f id=x",
     "gh api graphql -F query=@resolve.graphql -f id=x",
+    "gh api graphql -f query='{ search(query: \"in:body x\", type: ISSUE, first: 5) { nodes { ... on Issue { number } } } }'",
     "",
+    r'''gh api repos/o/r/issues --jq ".[] | \"\(.number) \(.title)\""''',
+    'gh api repos/o/r/issues --jq ".[] | select(.number == $N) | .title"',
+    "gh api repos/o/r/issues --jq '.[]' | jq -r .number",
+    "gh api repos/o/r/issues --paginate | jq -s 'map(.[].number)'",
+    "tea api /repos/o/r/pulls | jq '.[] | select(.head.ref == $b) | .number' --arg b x",
+    "tea api /repos/o/r/pulls/5 | rtk jq --indent 2 .number",
+    "gh api repos/o/r/pulls/5/reviews --jq '.[] | {state, submitted_at}'",
+    "gh api \"repos/o/r/pulls/$n.diff\"",
+    "tea api /repos/{owner}/{repo}/pulls/$PR.diff",
+    "tea api \"/repos/{owner}/{repo}/pulls/${PR}.patch\"",
+    "gh issue view 5 --json comments --jq '.comments | length'",
+    "gh issue view 5 --json state,comments --jq .state",
+    "gh pr view 5 --json reviews --jq '.reviews[] | {state, login: .author.login, submittedAt}'",
+    "gh issue list --json number,comments | jq '.[] | [.number, (.comments | length)]'",
+    "gh issue view -h",
+]
+
+# Filters for one issue, a list or a search result. The hook must follow the text, not the words.
+FILTERS_THAT_PRINT_TEXT = [
+    ".", ".[]", ".[0]", ".[-1]", ".[1:3]", "..", ". as $x | $x", ".[] | .", "first", "last(.[])", ".items",
+    ".body", ".[].body", ".body?", ".body[0:80]", '.["body"]', '. "body"', '."b\\u006fdy"', '.["bo" + "dy"]',
+    ".body_text", ".issue.body", ".source.issue", ".payload.comment.body", ".payload.changes.body.from",
+    ".pinned_comment", ".head.repo", ".milestone.description", ".reviews[0]",
+    ".[] | tostring", ".[] | tojson", "tojson | fromjson | .number", "@json", '@base64 "\\(.body)"', '@text "\\(.)"',
+    "map(.body)", "map(.)", "map({number, body})", ".[] | {number, text: .body}", '{"body"}', '{"a": {"b": .body}}',
+    "{(.body): 1}", "{(.body): 1} | keys", "{title: .body} | .title", '{"title": .} | .title', "{number, b: .body | ascii_downcase}",
+    "with_entries(select(.key == \"body\"))", "to_entries", "to_entries[] | .value", "to_entries | map(.value)",
+    "del(.body)", "del(.title)", "getpath([\"body\"])", '"body" as $k | .[$k]', "[paths] as $p | getpath($p[0])",
+    ".title = .body | .title", ".title |= . | .title", "{} | .[$x] = 1", ".body as $b | {} | .[$b] = 1 | tostring",
+    '"\\(.body)"', '"\\(.number) \\(.)"', '"\\([.[].body] | join(","))"', '"\\("\\(.body)")"',
+    ".number, .body", ".number // .body", ".body // empty", "(.number | tostring) + .body", "[.number, .body] | @tsv",
+    "if .number == 1 then .body else 1 end", "if .number then 1 elif .title then . else 2 end", "if .draft then 1 end",
+    "try .body catch 1", "try error(.) catch .", ".body as $b | .number as $b | $b", ".body as $b | (1 as $b | 2), $b",
+    "reduce .[] as $i (\"\"; . + $i.body)", "reduce .[] as $i ({}; .[$i.body] = 1)", "reduce (1, 2) as $i ([., 0]; [.[1], $i.x])",
+    "error", "error(.body)", "debug | .number", "debug(.body) | .number", "stderr | .number", "halt_error",
+    "[debug(.body)] | length", "input", "[inputs]", "limit(1; .[])", "limit(1; .[].body)", "sort_by(.number)",
+    "group_by(.state)", "min_by(.number)", "reverse", "unique_by(.title) | .[0]", "add", "pick(.body)", "pick(.[0])",
+    ".[] | select(.number == 5)", "select(.body | test(\"x\"))", "walk(.)", "ascii_downcase", "splits(\"x\")",
+    # The guard cannot follow these, so it refuses them.
+    "", "$ENV", "$x", ".number | $x", "def f: .body; f", "def f: .number; f", "foreach .[] as $i (0; 1; $i)",
+    ". as {body: $b} | $b", ".number # \\\n | .", ".number )", "(.number", '"\\(.number', "{number", ".number .. .", "frob",
+]
+FILTERS_THAT_PRINT_METADATA = [
+    # The findings of the second criteria check.
+    ".[] | {state, submitted_at}", "{number, state, closed_at, state_reason}", ".milestone.due_on",
+    "sort_by(.updated_at) | reverse | .[] | .number", "map(.number) | sort", ".[].number | tostring",
+    "[.[].labels[].name] | unique", '.[] | "\\(.number) \\([.labels[].name] | join(","))"',
+    "map({number, title, state}) | reverse", ".merge_commit_sha", ".head.repo.full_name",
+    # Other names, functions and forms.
+    ".node_id", ".locked", ".draft, .mergeable", ".additions + .deletions", ".requested_reviewers[].login", ".closed_by.login",
+    ".author_association", ".reactions[\"+1\"]", ".comments", ".milestone | {title, state, due_on}", ".milestone == null",
+    ".items[] | {number, title}", ".total_count", '."state"', '.["state"]', ".[0][\"state\"]", ".[-1].updated_at",
+    ".[0:5][] | .number", ".. | .number?", ".[]?.number", "length", "type", "keys", "has(\"pull_request\")", ".body | length",
+    ".body == null", ".[] | select(.body | contains(\"x\")) | .number", ".[] | select(.pull_request | not) | .number",
+    "[.[] | select(.state == \"open\" and (.labels | length) > 0)] | length", "limit(5; .[]) | .number", "first(.[]).number",
+    "[.[].created_at | fromdateiso8601] | max | todate", ".[] | select(.updated_at < (now - 86400 * 7 | todate)) | .number",
+    "group_by(.state) | map({(.[0].state): length}) | add", "group_by(.user.login)[] | \"\\(.[0].user.login) \\(length)\"",
+    ".[] | [.number, (.assignee.login // \"none\")] | @csv", ".[] | [.number, .title] | join(\" \")",
+    ".[] | . as $i | $i.labels[] | \"\\($i.number) \\(.name)\"", ".number as $n | .labels[] | [$n, .name] | @tsv",
+    "map(.state) | group_by(.) | map([.[0], length])",
+    ".[] | if .draft then \"d\" elif .merged_at then \"m\" else .state end", "try .number catch 0", "(.labels | map(.name) | index(\"x\")) != null",
+    ".url | split(\"/\") | last | tonumber", ".title | ascii_downcase | gsub(\"\\\\s+\"; \"-\") | .[0:40]", "{number, user} | to_entries",
+    "[.labels[] | {name, color}] | map(select(.name | startswith(\"status:\"))) | .[0].name", "pick(.number, .state)",
+    ".[]|\"\\(.number): \\(if .pull_request then \"PR\" else \"issue\" end)\"", "del(.body) | .number", "(-.number)", "[]",
+    "any(.labels[]; .name == \"x\")", "if type == \"array\" then .[].number else error(\"not a list\") end", "[inputs | .number]",
 ]
 
 
@@ -217,6 +314,21 @@ class Classification(unittest.TestCase):
         for command in REFUSED:
             with self.subTest(command=command):
                 self.assertIsNotNone(guard.find_read(command))
+
+    def test_refuses_each_filter_that_can_print_text(self):
+        for expression in FILTERS_THAT_PRINT_TEXT:
+            with self.subTest(expression=expression):
+                self.assertIsNotNone(guard.find_read("gh api repos/o/r/issues/5 --jq " + shlex.quote(expression)))
+                self.assertIsNotNone(guard.find_read("tea api /repos/o/r/issues/5 | jq " + shlex.quote(expression)))
+
+    def test_allows_each_filter_that_prints_metadata_only(self):
+        for expression in FILTERS_THAT_PRINT_METADATA:
+            with self.subTest(expression=expression):
+                self.assertIsNone(guard.find_read("gh api repos/o/r/issues/5 --jq " + shlex.quote(expression)))
+                self.assertIsNone(guard.find_read("tea api /repos/o/r/issues/5 | jq " + shlex.quote(expression)))
+
+    def test_refuses_a_filter_that_is_too_deep_to_follow(self):
+        self.assertIsNotNone(guard.find_read("gh api repos/o/r/issues/5 --jq " + "[" * 5000 + "."))
 
     def test_allows_metadata_reads_writes_and_quoted_text(self):
         for command in ALLOWED:

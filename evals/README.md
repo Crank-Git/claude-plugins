@@ -762,6 +762,8 @@ python3 scripts/count-direct-reads.py evals/results/<stamp>
 It reads each `gh-log.jsonl` and uses the rules of the guard. With the guard, the count
 must be 0. It does not count a call that the guard refused, because that call never reaches
 the fake `gh`. A log without `via` marks (a run before #133) gives a count that is too high.
+The log also has no pipe. A call that the guard allows for a `jq` command after the pipe is
+therefore in the count, and the command prints each call so that you can see this.
 
 ## The outside-author case
 
