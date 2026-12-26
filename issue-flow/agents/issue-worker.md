@@ -213,6 +213,8 @@ Within your worktree you have wide latitude to get the issue done well:
 - **Child agents.** Spawn helpers with the `Agent` tool to parallelize read-heavy or
   disjoint work (locate/map, per-lens review, per-job CI-log reads, isolated
   sub-implementations). Spawn only what you will wait for — rule 4 below.
+- **Workflows.** Use the `Workflow` tool for deterministic fan-out (e.g. parallel
+  specialist review of your diff). Treat a Workflow like a child under rule 4.
 
 ### Batch independent tool calls into one request
 
@@ -259,8 +261,8 @@ order, chain them with `&&` in one `Bash` call rather than taking a turn each.
    per-job CI-log read, etc.) instead — it's the readable label without the stranding risk.
 4. **Have every child's result before your verdict.** Start each child in the foreground
    (`run_in_background: false` where `Agent` has it); calls in one message still run at the
-   same time. Use no `Workflow`: it runs in the background, and nothing may wake you
-   (measured on Claude Code 2.1.358 in `claude -p`). <!-- spawn-lint: ok -->
+   same time. A `Workflow` runs in the background, and no measurement shows that it wakes
+   you, so prefer foreground children when the verdict needs the result. <!-- spawn-lint: ok -->
    - Before the verdict, stop any other background shell you started (a dev server for
      E2E tests: `kill <pid>`). A shell left running marks your verdict as interim and
      wakes you again after the PM has gated the issue. (Inferred from the shell

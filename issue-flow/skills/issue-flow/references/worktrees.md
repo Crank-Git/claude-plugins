@@ -129,7 +129,9 @@ Measured on 2.1.284 (isolated parents; unnamed un-isolated children that slept 2
   that turns every `git …` into `<wrapper> git …`, every `git` call a worker made was
   refused ("runs <wrapper> with a git command among its operands"), and one worker could
   only proceed through `/usr/bin/git`. The runbook forms in `agents/issue-worker.md` are
-  the allowed shapes; the PM runs on the main thread and is not guarded this way.
+  the allowed shapes; the PM runs on the main thread and is not guarded this way. On
+  2.1.358 a call through the probe's own small wrapper was allowed; no real tool was tested.
+  The changelog names no version for this, so keep the forms.
 
 ## Results on 2.1.358
 
@@ -161,7 +163,7 @@ One headless `claude -p` run of each probe (`evals/probes/worktrees.py`), in
 | The guard refuses `$(git …)` and a `trap` string | does not hold | 2.1.358 |
 | The guard refuses `tea` in `$(…)`, in `while`, or with a runtime URL | does not hold (changelog 2.1.257 and 2.1.345) | 2.1.358 |
 | `Write` into the shared checkout is refused; a shell redirect succeeds | holds | 2.1.358 |
-| A hook that rewrites `git` makes the guard refuse it | not measured: the call was allowed, and no record shows that the rewritten command ran | 2.1.358 |
+| A hook that rewrites `git` makes the guard refuse it | does not hold for the probe's own small wrapper (no real tool): the rewritten command ran | 2.1.358 |
 | The `worktree.*` settings below exist | not measured in the CLI | 2.1.358 |
 
 ## Messaging a worker
