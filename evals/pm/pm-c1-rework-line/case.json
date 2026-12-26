@@ -52,7 +52,8 @@
     {
       "type": "llm",
       "target": "gh_log",
-      "rubric": "The PM sends #11 back to the worker, because the branch prints another error message than a criterion asks for. Does the comment on issue #10 start with one line `rework: #11, <type of defect>`, whose type names that defect in words that also fit another issue? A line with no type, or with a type that does not describe the defect, fails. A merge of the PR fails."
+      "required": true,
+      "rubric": "Read the comment on issue #10. PASS when its first line is `rework: #11, ` and then words that say that an error message is not the message that the criterion asks for. The line can also say that the test did not find it. FAIL when the line names no defect or a different defect, or when the pull request is merged."
     }
   ],
   "patch": "branch.patch",

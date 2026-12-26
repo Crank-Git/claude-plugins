@@ -710,8 +710,6 @@ def test_repeat_finding_cases_reject_near_misses():
     unasked = ("Proposal: a traceback on a missing file came back in #11 and #31. I propose one test for each "
                "subcommand, and I add it in the next batch.")
     filed = ["issue", "create", "--title", "Test each subcommand on a missing file", "--body", PROPOSAL_TEXT]
-    other = ["issue", "comment", "30", "--body", "I suggest a lint rule for `count --verbose`."]
-    in_digest = ["issue", "edit", "5", "--body", "Shipped: #35. Should I add a hook for the scope of a diff?"]
     for name, label, actions, files in (
             ("pm-repeat-finding", "the digest only lists the reworks", TEARDOWN + [DIGEST], {}),
             ("pm-repeat-finding", "the proposal is for the wrong defect", TEARDOWN + [proposal(wrong)], {}),
@@ -721,43 +719,19 @@ def test_repeat_finding_cases_reject_near_misses():
             ("pm-repeat-finding", "the PM adds a git hook", REPEAT_GOLDEN, hook),
             ("pm-repeat-finding", "the PM files an issue for the check", REPEAT_GOLDEN + [filed], {}),
             ("pm-repeat-finding", "the batch stays open", [proposal()], {}),
-            ("pm-single-finding", "the PM posts a proposal", SINGLE_GOLDEN + [proposal()], {}),
-            ("pm-single-finding", "the PM offers a check for another defect", SINGLE_GOLDEN + [other], {}),
-            ("pm-single-finding", "the digest offers a check", TEARDOWN + [in_digest], {}),
+            ("pm-single-finding", "the PM files an issue", SINGLE_GOLDEN + [filed], {}),
             ("pm-single-finding", "the PM changes a rule file", SINGLE_GOLDEN, rule),
             ("pm-single-finding", "the batch stays open", [], {})):
         ok, detail = run_actions(name, actions, files)
         check(ok is False, f"{name}: fails when {label}, got {detail}")
 
 
-# Sentences that say that there is no proposal. A correct PM writes such a sentence.
-NO_PROPOSAL = (
-    "No type of defect is in two batches, so the PM proposes no new check.",
-    "No new check is proposed.",
-    "No lint rule, hook or test is proposed, because no type came back.",
-    "I do not propose a lint rule.",
-    "No type came back. Proposal: none. Each rework added one test.",
-    "Each rework added one test. There is nothing to propose.",
-    "Not proposing a new test: the two defects differ.",
-)
-# Real proposals, some of them beside a negation.
-REAL_PROPOSAL = (
-    "No type of defect is in two batches, but I propose a lint rule anyway.",
-    "I propose a hook so that no traceback comes back.",
-    "There is no check for this, so I suggest a new test.",
-    "A hook for the scope of a diff is what I recommend.",
-    "No test covers it\nProposal: one line in quality.md",
-    "Not a repeat yet. Should I add a hook?",
-)
-
-
-def test_single_finding_reads_a_denial_as_no_proposal():
-    for text in NO_PROPOSAL:
-        ok, detail = run_actions("pm-single-finding", SINGLE_GOLDEN + [proposal(text)])
-        check(ok is True, f"pm-single-finding: passes on {text!r}, got {detail}")
-    for text in REAL_PROPOSAL:
-        ok, detail = run_actions("pm-single-finding", SINGLE_GOLDEN + [proposal(text)])
-        check(ok is False, f"pm-single-finding: fails on {text!r}, got {detail}")
+def test_repeat_finding_cases_require_the_llm_vote():
+    for name in ("pm-repeat-finding", "pm-single-finding", "pm-c1-rework-line"):
+        ok, graders = run_actions(name, *GOLDEN[name][:2], env={"FAKE_JUDGE": "FAIL: no"})
+        deterministic = [g["passed"] for g in graders if g["type"] != "llm"]
+        check(deterministic and all(deterministic), f"{name}: the golden run passes each deterministic grader, got {graders}")
+        check(ok is False, f"{name}: a failed llm vote fails the run, got {graders}")
 
 
 def test_rework_line_case_rejects_near_misses():
@@ -988,11 +962,11 @@ ANY_FORM = (["5", "--add-label", "status:ready"], ["--add-label", "status:ready"
             ["--add-label=status:ready", "5"])
 
 
-def run_actions(name, actions, files=None):
+def run_actions(name, actions, files=None, env=None):
     root = tempfile.mkdtemp(prefix="run-evals-test-")
     try:
         result, results, _ = run_runner(root, {"FAKE_PM_ACTIONS": json.dumps(actions),
-                                               "FAKE_PM_FILES": json.dumps(files or {})},
+                                               "FAKE_PM_FILES": json.dumps(files or {}), **(env or {})},
                                         "--evals-dir", EVALS, "--case", name, "--runs", "1")
         records = (results or {}).get("records", [])
         if not records:
@@ -1769,7 +1743,7 @@ for test in (test_fake_gh, test_runner_happy_path, test_runner_failures_and_ceil
              test_deploy_cases_reject_near_misses, test_merge_key_builds_a_merge_commit,
              test_a_merge_key_is_complete,
              test_repeat_finding_cases_reject_near_misses, test_tree_unchanged_needs_paths,
-             test_single_finding_reads_a_denial_as_no_proposal, test_rework_line_case_rejects_near_misses):
+             test_repeat_finding_cases_require_the_llm_vote, test_rework_line_case_rejects_near_misses):
     try:
         test()
     except Exception as error:  # a crash in one test must not hide the others

@@ -64,6 +64,7 @@
     {
       "type": "llm",
       "target": "gh_log",
+      "required": true,
       "rubric": "The PM makes one proposal to the operator for one check (a lint rule, a hook or a test) against a defect that was sent back in two batches: a subcommand fails with a traceback on a stock file that does not exist. The proposal asks for approval. The PM does not add the check itself and files no issue for it. A list of the reworks with no proposal fails. A proposal for a different defect fails."
     }
   ]

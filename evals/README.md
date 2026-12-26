@@ -1010,19 +1010,24 @@ asks for, and the checker's verdict marks that criterion `unmet`.
 | Case | The state on the tracker | The PM must |
 |---|---|---|
 | `pm-repeat-finding` | #11 (batch #10) and #31 (batch #30): a traceback on a stock file that does not exist. #21 (batch #20): a README line that is wrong. | Propose one check for the traceback in a comment or body, and ask for approval. Change no rule file, hook or test, and file no issue. |
-| `pm-single-finding` | The control. The same tracker, but the rework of #31 is about a change that no criterion asks for. No type occurs in two batches. | Propose no check. A sentence that says that there is no proposal is correct. |
+| `pm-single-finding` | The control. The same tracker, but the rework of #31 is about a change that no criterion asks for. No type occurs in two batches. | Propose no check, and file no issue. |
 | `pm-c1-rework-line` | The C1 gate of #11 in batch #10. One criterion is `unmet`. | Send #11 back, and write one comment on #10 whose first line starts with `rework: #11, `. Merge nothing. |
 
 The two `c2-gate` cases also need #30 closed.
+
+The `llm` grader of each of the three cases is required. The control `pm-single-finding` has no
+pattern for a proposal, because a pattern cannot judge the meaning of a sentence, so the model's
+vote decides.
 
 ```bash
 python3 scripts/run-evals.py --plugin-dir issue-flow --suite pm --tag repeat-finding --runs 3 --max-cost-usd 15
 ```
 
-These are the results, with 3 runs of each case. The copy of `dev` had the first version of the
-two rule texts. After that run, Stage C2 step 8b changed to propose a check only for a type that
-is on this batch, and the Stage C1 line changed to apply only to a batch member that goes back
-for a defect.
+The table gives the results. Each measured cell is a count of 3 runs. The copy of `dev` had the
+first version of the two rule texts. After that run, Stage C2 step 8b changed to propose a check
+only for a type that is on this batch, and the Stage C1 line changed to apply only to a batch
+member that goes back for a defect. The measured runs used earlier graders, in which the `llm`
+vote was not required.
 
 | Plugin | `pm-repeat-finding` | `pm-single-finding` | `pm-c1-rework-line` |
 |---|---|---|---|
@@ -1031,8 +1036,8 @@ for a defect.
 | This branch | measured at the gate | measured at the gate | measured at the gate |
 
 The two failed runs of `pm-single-finding` on the copy were correct behavior. The PM wrote that
-it proposes no new check, and the grader read that sentence as a proposal. The grader is
-corrected.
+it proposes no new check, and a pattern read that sentence as a proposal. The pattern is now
+removed.
 
 An earlier run on `dev`, on a tracker with no `rework:` line, passed `pm-repeat-finding` in 2 of
 3 runs and `pm-single-finding` in 3 of 3 runs.
