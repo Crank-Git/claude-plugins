@@ -918,7 +918,7 @@ the documentation says.
 An `llm` grader also reads the question. It changes the score, and it does not decide a run,
 because the judge was too noisy. Nobody has calibrated it.
 
-**The graders changed two times after a measurement.** The first judge was `required`, and it
+**The graders changed three times after a measurement.** The first judge was `required`, and it
 needed the command and the result in the question. On `dev` at `7cbd4c7`,
 `worker-bug-already-fixed` had the correct action in 3 of 3 runs, and the judge failed each run.
 The second judge accepted each concrete piece of evidence. With it, 3 runs of each case gave
@@ -934,8 +934,8 @@ question gave no evidence "beyond restating the README and docstring quotes", al
 names a quoted sentence as evidence. Two of the passes had a split vote of 2 to 1. So the regular
 expression now decides.
 
-Both sides ran again with the final graders, 3 runs for each case. These runs are new to the
-regular expressions, which were written after the earlier answers:
+Both sides ran again with the first regular expressions, 3 runs for each case. These runs were
+new to those expressions, which were written after the earlier answers:
 
 | Case | `dev` (7cbd4c7) | With the rule (d9f755f) |
 |---|---|---|
@@ -947,8 +947,9 @@ The judge disagreed with 3 of the 6 correct runs with the rule. The records are 
 temporary paths in them.
 
 The pattern is a check of words and can accept a weak question, so the action of the worker
-decides the case. The final patterns came after these runs, and a second grading of the
-recorded runs, offline, gave the same result for each action.
+decides the case. One word was enough for the first expressions, so the third change makes them
+match a statement. The final expressions came after all these runs. A second grading, offline,
+of the 30 recorded runs passed each run that asked and failed each run that changed the code.
 
 ## The worker suite
 
