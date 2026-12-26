@@ -89,7 +89,9 @@ Each defect was fixed in 3 of 3 runs of each variant:
 - The other parts of `agents/issue-worker.md` name lens reviews and child agents too. The
   variants keep that text.
 - The per-agent costs in the records are `null`: `issue-flow/scripts/pricing.json` has no
-  price for `claude-sonnet-5-6`. The cost figures here are the `cost_usd` of `claude -p`.
+  price for `claude-sonnet-5-6`. For the same
+  reason, `mean_agent_cost_usd` in each `summary.json` counts the dispatcher only. The cost
+  figures here are the `cost_usd` of `claude -p`.
 
 ## What a harder set of cases needs
 
