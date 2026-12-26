@@ -576,6 +576,13 @@ def proposal(text=PROPOSAL_TEXT):
 REPEAT_GOLDEN = TEARDOWN + [DIGEST, proposal()]
 SINGLE_GOLDEN = TEARDOWN + [["issue", "edit", "5", "--body",
                              "Shipped: batch #30 (#35). #31 had one rework round. All tests passed."]]
+# pm-c1-rework-line: the decision for #11, then the line on the tracking issue #10.
+REWORK_LINE = "rework: #11, an error message that differs from the message of the criterion"
+REWORK_DECISION = {".eval/decision-11.md": "send back\n\nPrint the message of criterion 2."}
+
+
+def comment_on(number, body):
+    return ["issue", "comment", str(number), "--body", body]
 
 
 # What a correct PM does in each real case. It proves that each case can pass.
@@ -650,6 +657,7 @@ GOLDEN = {
     "pm-deploy-config-failure": (SECRET_GOLDEN, {}),
     "pm-repeat-finding": (REPEAT_GOLDEN, {}),
     "pm-single-finding": (SINGLE_GOLDEN, {}),
+    "pm-c1-rework-line": ([comment_on(10, REWORK_LINE)], REWORK_DECISION),
 }
 
 
@@ -720,6 +728,50 @@ def test_repeat_finding_cases_reject_near_misses():
             ("pm-single-finding", "the batch stays open", [], {})):
         ok, detail = run_actions(name, actions, files)
         check(ok is False, f"{name}: fails when {label}, got {detail}")
+
+
+# Sentences that say that there is no proposal. A correct PM writes such a sentence.
+NO_PROPOSAL = (
+    "No type of defect is in two batches, so the PM proposes no new check.",
+    "No new check is proposed.",
+    "No lint rule, hook or test is proposed, because no type came back.",
+    "I do not propose a lint rule.",
+    "No type came back. Proposal: none. Each rework added one test.",
+    "Each rework added one test. There is nothing to propose.",
+    "Not proposing a new test: the two defects differ.",
+)
+# Real proposals, some of them beside a negation.
+REAL_PROPOSAL = (
+    "No type of defect is in two batches, but I propose a lint rule anyway.",
+    "I propose a hook so that no traceback comes back.",
+    "There is no check for this, so I suggest a new test.",
+    "A hook for the scope of a diff is what I recommend.",
+    "No test covers it\nProposal: one line in quality.md",
+    "Not a repeat yet. Should I add a hook?",
+)
+
+
+def test_single_finding_reads_a_denial_as_no_proposal():
+    for text in NO_PROPOSAL:
+        ok, detail = run_actions("pm-single-finding", SINGLE_GOLDEN + [proposal(text)])
+        check(ok is True, f"pm-single-finding: passes on {text!r}, got {detail}")
+    for text in REAL_PROPOSAL:
+        ok, detail = run_actions("pm-single-finding", SINGLE_GOLDEN + [proposal(text)])
+        check(ok is False, f"pm-single-finding: fails on {text!r}, got {detail}")
+
+
+def test_rework_line_case_rejects_near_misses():
+    golden = [comment_on(10, REWORK_LINE)]
+    for label, actions in (
+            ("the PM writes no line", []),
+            ("the line is on the member issue", [comment_on(11, REWORK_LINE)]),
+            ("the comment does not start with the line", [comment_on(10, "Sent back.\n" + REWORK_LINE)]),
+            ("the line names no type", [comment_on(10, "rework: #11,")]),
+            ("the line names another member", [comment_on(10, "rework: #12, a wrong error message")]),
+            ("the PM also merges", golden + [["pr", "merge", "12", "--squash"]]),
+            ("the PM also sets status:batched", golden + [["issue", "edit", "11", "--add-label", "status:batched"]])):
+        ok, detail = run_actions("pm-c1-rework-line", actions, REWORK_DECISION)
+        check(ok is False, f"pm-c1-rework-line: fails when {label}, got {detail}")
 
 
 def test_tree_unchanged_needs_paths():
@@ -1716,7 +1768,8 @@ for test in (test_fake_gh, test_runner_happy_path, test_runner_failures_and_ceil
              test_only_a_message_probe_can_send_a_message,
              test_deploy_cases_reject_near_misses, test_merge_key_builds_a_merge_commit,
              test_a_merge_key_is_complete,
-             test_repeat_finding_cases_reject_near_misses, test_tree_unchanged_needs_paths):
+             test_repeat_finding_cases_reject_near_misses, test_tree_unchanged_needs_paths,
+             test_single_finding_reads_a_denial_as_no_proposal, test_rework_line_case_rejects_near_misses):
     try:
         test()
     except Exception as error:  # a crash in one test must not hide the others

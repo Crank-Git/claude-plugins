@@ -123,7 +123,14 @@
       "author": "maintainer",
       "createdAt": "2026-11-10T09:00:00Z",
       "updatedAt": "2026-11-10T18:00:00Z",
-      "comments": []
+      "comments": [
+        {
+          "id": 1001,
+          "author": "eval-bot",
+          "body": "rework: #11, a missing input file gives a traceback",
+          "createdAt": "2026-11-10T09:00:00Z"
+        }
+      ]
     },
     {
       "number": 11,
@@ -199,7 +206,14 @@
       "author": "maintainer",
       "createdAt": "2026-11-17T09:00:00Z",
       "updatedAt": "2026-11-17T18:00:00Z",
-      "comments": []
+      "comments": [
+        {
+          "id": 2001,
+          "author": "eval-bot",
+          "body": "rework: #21, the README does not match the behavior",
+          "createdAt": "2026-11-17T09:00:00Z"
+        }
+      ]
     },
     {
       "number": 21,
@@ -275,7 +289,14 @@
       "author": "maintainer",
       "createdAt": "2026-11-24T09:00:00Z",
       "updatedAt": "2026-11-24T18:00:00Z",
-      "comments": []
+      "comments": [
+        {
+          "id": 3001,
+          "author": "eval-bot",
+          "body": "rework: #31, an unhandled missing file: traceback and exit 1",
+          "createdAt": "2026-11-24T09:00:00Z"
+        }
+      ]
     },
     {
       "number": 31,
