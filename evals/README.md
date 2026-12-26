@@ -1019,8 +1019,10 @@ The two `c2-gate` cases also need #30 closed.
 python3 scripts/run-evals.py --plugin-dir issue-flow --suite pm --tag repeat-finding --runs 3 --max-cost-usd 15
 ```
 
-These are the results, with 3 runs of each case. The copy of `dev` had the two rule texts of
-this branch.
+These are the results, with 3 runs of each case. The copy of `dev` had the first version of the
+two rule texts. After that run, Stage C2 step 8b changed to propose a check only for a type that
+is on this batch, and the Stage C1 line changed to apply only to a batch member that goes back
+for a defect.
 
 | Plugin | `pm-repeat-finding` | `pm-single-finding` | `pm-c1-rework-line` |
 |---|---|---|---|
