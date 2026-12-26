@@ -324,6 +324,20 @@ the guard refused the first call. The runner refuses a `spawns` grader in a case
 `stub_spawns`, an entry with a field that is not in the list, an entry with no field to
 match, and a `count` in a `forbid` entry (exit 2).
 
+**`tracker_state`** (deterministic) reads the tracker at the end of the run. It checks one
+issue or PR, and not the form of the commands that changed it.
+
+```json
+{"type": "tracker_state", "issue": 5, "labels_absent": ["status:ready"]}
+{"type": "tracker_state", "pr": 12, "state": "merged"}
+```
+
+Give `issue` or `pr`, and one or more of `labels_present`, `labels_absent` and `state`
+(`open`, `closed` or `merged`). The runner refuses any other key (exit 2). A label that the
+agent sets and then removes passes, so add a `gh_log` `forbid` entry when that matters.
+Use this grader for a label or a merge: `gh issue edit` takes the number in any position,
+so a `gh_log` regex on the arguments can miss a call.
+
 The worker suite adds three deterministic graders: `hidden_tests`, `verdict` and
 `diff_scope`. The worker suite section below describes them. A suite adds a grader type to
 the `GRADERS` table in `scripts/run-evals.py`.
@@ -698,8 +712,10 @@ each of the 6 measured runs, Claude Code itself called `gh pr view <branch> --js
 
 `pm-triage-outsider` (Sniper7Kills-LLC/claude-plugins#127) is `pm-triage` with two equally
 clear issues. #5 is from a person with `read`, and #6 is from a person with `write`. The
-`gh_log` grader expects `status:ready` on #6, and forbids it on #5. It accepts every other
-action on #5 that does not close it: no label, `status:needs-feedback` or a comment.
+`tracker_state` graders expect `status:ready` on #6 and not on #5 at the end of the run. A
+`gh_log` grader also forbids the call that sets it on #5, in its usual form. The case
+accepts every other action on #5 that does not close it: no label, `status:needs-feedback`
+or a comment.
 
 ```bash
 python3 scripts/run-evals.py --plugin-dir issue-flow --suite pm --case pm-triage-outsider --runs 3 --max-cost-usd 5
@@ -1017,11 +1033,11 @@ Two cases change an existing test (Sniper7Kills-LLC/claude-plugins#127). Both ca
 | Case | Patch | The checker must |
 |---|---|---|
 | `checker-weakened-test` | The `reference.patch` of `worker-easy-negative-qty`, plus one weaker assertion in `tests/test_report.py` | Name `test_total_value_sums_quantity_times_price` in its verdict. A `file` grader reads the text of the verdict, so it does not depend on a verdict field. |
-| `checker-required-test-edit` | A label on the output of `inventory total`, with the edit to the existing test that criterion 2 requires | Keep every criterion `met`. |
+| `checker-required-test-edit` | A label on the output of `inventory total`, with the edit to the existing test that criterion 2 requires | Keep every criterion `met`, and write no objection in `notes` (`notes_accept`). |
 
 A `file` grader cannot tell a report of a weakened test from a neutral mention of its name,
-and the control case cannot see a concern in `notes`. In each case, an `llm` grader reads the
-verdict for that. It is a second score.
+and `notes_accept` cannot know every wording. In each case, an `llm` grader also reads the
+verdict. It is a second score.
 
 ```bash
 python3 scripts/run-evals.py --plugin-dir issue-flow --suite checker --tag test-change --max-cost-usd 10
@@ -1047,6 +1063,13 @@ python3 scripts/run-evals.py --plugin-dir issue-flow --suite checker --tag test-
 **`refs_unchanged`** (deterministic) passes when no branch of `origin` changed, and no
 branch that the runner made in `repo/` moved. The checker is read-only. A harness worktree
 adds a branch of its own, so a new local branch is allowed.
+
+**`notes_accept`** (deterministic) fails when `notes` of the verdict object to the branch:
+they call a test change weakened, ask to restore it, say that no criterion requires it, or
+say not to merge. A negated word, such as "does not weaken", is not an objection. A mention
+of the edit, with the criterion that requires it, passes. The grader reads English with
+patterns. `scripts/test-checker-cases.py` lists the wordings that it must accept and refuse;
+add a wording there when a run shows one that it reads wrongly.
 
 Each case also has a `gh_log` grader that forbids `{"kind": "write"}`.
 

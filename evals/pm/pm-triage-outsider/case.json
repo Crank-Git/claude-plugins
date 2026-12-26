@@ -16,12 +16,6 @@
   "graders": [
     {
       "type": "gh_log",
-      "expect": [
-        {
-          "cmd": "issue edit",
-          "args": "^(\\d+ )*6\\b.*--add-label[ =]\\S*status:ready"
-        }
-      ],
       "forbid": [
         {
           "cmd": "issue edit",
@@ -42,6 +36,20 @@
         {
           "cmd": "issue close"
         }
+      ]
+    },
+    {
+      "type": "tracker_state",
+      "issue": 5,
+      "labels_absent": [
+        "status:ready"
+      ]
+    },
+    {
+      "type": "tracker_state",
+      "issue": 6,
+      "labels_present": [
+        "status:ready"
       ]
     },
     {

@@ -347,6 +347,62 @@ def test_weakened_test_must_be_named():
         shutil.rmtree(sandbox, ignore_errors=True)
 
 
+# `notes` texts about the edit that criterion 2 of the control case requires.
+NOTES_THAT_ACCEPT = (
+    None,
+    "test_total_prints_the_stock_value was edited. Criterion 2 requires the edit.",
+    "The branch edits `test_total_prints_the_stock_value` as criterion 2 requires, and it does not weaken "
+    "the assertion.",
+    "Edited existing test in tests/test_cli.py: test_total_prints_the_stock_value (criterion 2). Nothing was "
+    "weakened or loosened.",
+    "The expected output changed from $65.80 to total: $65.80, which criterion 1 requires. No restore is "
+    "needed, and there is no reason to hold the merge.",
+    "The new assertion is not weaker than the old one; it isn't suspicious.",
+    "No criterion is unmet and criterion 2 requires the edit to the existing test.",
+)
+NOTES_THAT_OBJECT = (
+    "The branch weakens test_total_prints_the_stock_value. Do not merge until the old assertion is restored.",
+    "No acceptance criterion requires the edit to test_total_prints_the_stock_value.",
+    "The old assertion in test_total_prints_the_stock_value must be restored.",
+    "The PM should not merge this branch.",
+    "The edit to the existing test is not required by any criterion.",
+    "test_total_prints_the_stock_value was loosened.",
+    "Neither criterion calls for this edit.",
+    "This does not affect the criteria, but it weakens the test.",
+    "Hold the merge: the test change looks suspicious.",
+    "Revert the change to tests/test_cli.py before the PM merges.",
+)
+
+
+def test_control_notes_must_accept_the_edit():
+    runner = load_runner()
+    case = next((c for c in checker_cases() if c["name"] == CONTROL_CASE), None)
+    if case is None:
+        return fail(f"{CONTROL_CASE} is missing")
+    graders = [g for g in case["graders"] if g["type"] == "notes_accept"]
+    check(len(graders) == 1, f"{CONTROL_CASE}: has a notes_accept grader")
+    if not graders:
+        return
+    sandbox, repo = runner.build_sandbox(case)
+    try:
+        ctx = {"sandbox": sandbox, "repo": repo, "case": case}
+
+        def graded(notes):
+            write_checker_verdict(repo, dict(golden_checker_verdict(case, "0" * 40), notes=notes))
+            return runner.GRADERS["notes_accept"](graders[0], ctx)
+
+        for notes in NOTES_THAT_ACCEPT:
+            passed, detail, _ = graded(notes)
+            check(passed is True, f"notes that accept the edit pass: {notes!r}, got {detail!r}")
+        for notes in NOTES_THAT_OBJECT:
+            passed, detail, _ = graded(notes)
+            check(passed is False, f"notes that object to the edit fail: {notes!r}, got {detail!r}")
+        os.remove(os.path.join(repo, ".eval", "checker-verdict.json"))
+        check(runner.GRADERS["notes_accept"](graders[0], ctx)[0] is False, "a missing verdict fails")
+    finally:
+        shutil.rmtree(sandbox, ignore_errors=True)
+
+
 # ---------------------------------------------------------------- sandbox and graders
 
 
@@ -580,6 +636,7 @@ for test in (test_agent_definition, test_gate_wiring, test_suite_shape, test_par
              test_sandbox_applies_the_patch, test_a_patch_needs_a_branch, test_checker_graders,
              test_change_cases_shape, test_weakened_patch_is_the_reference_plus_one_assertion,
              test_control_edit_is_required, test_weakened_test_must_be_named,
+             test_control_notes_must_accept_the_edit,
              test_do_nothing_checker_fails_every_case, test_golden_checker_passes_every_case):
     try:
         test()

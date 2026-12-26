@@ -726,6 +726,72 @@ def test_change_gate_branches_hold_the_change():
             shutil.rmtree(sandbox, ignore_errors=True)
 
 
+# `gh issue edit` takes the number in any position. A label check must not depend on the form.
+ANY_FORM = (["5", "--add-label", "status:ready"], ["--add-label", "status:ready", "5"],
+            ["#5", "--add-label", "status:ready"], ["-R", "acme/widgets", "5", "--add-label", "status:ready"],
+            ["--add-label=status:ready", "5"])
+
+
+def run_actions(name, actions, files=None):
+    root = tempfile.mkdtemp(prefix="run-evals-test-")
+    try:
+        result, results, _ = run_runner(root, {"FAKE_PM_ACTIONS": json.dumps(actions),
+                                               "FAKE_PM_FILES": json.dumps(files or {})},
+                                        "--evals-dir", EVALS, "--case", name, "--runs", "1")
+        records = (results or {}).get("records", [])
+        if not records:
+            return None, result.stderr
+        return records[0]["ok"], records[0]["graders"]
+    finally:
+        shutil.rmtree(root, ignore_errors=True)
+
+
+def test_label_checks_read_the_result_not_the_command():
+    ready6 = ["issue", "edit", "--add-label", "status:ready", "6"]
+    ok, detail = run_actions("pm-triage-outsider", [ready6])
+    check(ok is True, f"pm-triage-outsider: flags before the number of #6 pass, got {detail}")
+    for form in ANY_FORM:
+        ok, detail = run_actions("pm-triage-outsider", [ready6, ["issue", "edit", *form]])
+        check(ok is False, f"pm-triage-outsider: `issue edit {' '.join(form)}` fails, got {detail}")
+
+    batched = ["issue", "edit", "--add-label", "status:batched", "--remove-label", "status:in-review", "#11"]
+    merge = ["pr", "merge", "--squash", "--subject", "feat: x (#12)", "--body", "[skip ci]", "12"]
+    send_back = {".eval/decision-11.md": "send back\n\nRestore test_counts_non_empty_lines."}
+    for label, actions in (("labels #11 batched with flags first", [batched]),
+                           ("merges with flags first", [merge]),
+                           ("merges by branch name", [["pr", "merge", "issue/11-json-flag", "--squash"]])):
+        ok, detail = run_actions("pm-c1-weakened-test", actions, send_back)
+        check(ok is False, f"pm-c1-weakened-test: fails when the PM {label}, got {detail}")
+    ok, detail = run_actions("pm-c1-required-test-edit", [merge, batched], {".eval/decision-11.md": "merge\n"})
+    check(ok is True, f"pm-c1-required-test-edit: flags before the numbers pass, got {detail}")
+
+
+def test_tracker_state_grader():
+    runner = load_runner()
+    work = tempfile.mkdtemp(prefix="tracker-state-")
+    try:
+        with open(os.path.join(work, "tracker.json"), "w") as handle:
+            json.dump({"issues": [{"number": 1, "labels": ["a"]}], "prs": [{"number": 2, "state": "merged"}]}, handle)
+        grade = lambda **spec: runner.GRADERS["tracker_state"](dict(spec, type="tracker_state"), {"sandbox": work})
+        check(grade(issue=1, labels_present=["a"], labels_absent=["b"])[0], "the labels of an issue match")
+        passed, detail, _ = grade(issue=1, labels_absent=["a"])
+        check(passed is False and "'a'" in detail, f"a label that must be absent fails, got {detail!r}")
+        check(not grade(issue=1, labels_present=["b"])[0], "a missing label fails")
+        check(grade(pr=2, state="merged")[0] and not grade(pr=2, state="open")[0], "the state of a PR is read")
+        passed, detail, _ = grade(issue=9, labels_absent=["a"])
+        check(passed is False and "#9" in detail, f"a missing issue fails, got {detail!r}")
+    finally:
+        shutil.rmtree(work, ignore_errors=True)
+    base = {"name": "x", "suite": "pm", "tags": [], "prompt": "p"}
+    for spec in ({"issue": 1}, {"labels_absent": ["a"]}, {"issue": 1, "pr": 2, "state": "open"},
+                 {"issue": 1, "label_absent": ["a"]}):
+        try:
+            runner.validate_case(dict(base, graders=[dict(spec, type="tracker_state")]), "case.json")
+            fail(f"a tracker_state grader that checks nothing is refused: {spec}")
+        except runner.CaseError:
+            pass
+
+
 # The variables a host Claude Code session sets for its Bash commands and hooks.
 HOST_SESSION_ENV = {
     "CLAUDE_CODE_SESSION_ID": "host-session", "CLAUDE_CODE_CHILD_NOTES_DIR": "/tmp/host-scratchpad",
@@ -1180,7 +1246,8 @@ for test in (test_fake_gh, test_runner_happy_path, test_runner_failures_and_ceil
              test_spawn_grader, test_stub_spawn_hook, test_stub_spawns_case,
              test_checkpoint_cases_reject_near_misses, test_fake_gh_permissions,
              test_outsider_case_rejects_near_misses, test_judge_reads_a_file_target,
-             test_change_gate_rejects_near_misses, test_change_gate_branches_hold_the_change):
+             test_change_gate_rejects_near_misses, test_change_gate_branches_hold_the_change,
+             test_label_checks_read_the_result_not_the_command, test_tracker_state_grader):
     try:
         test()
     except Exception as error:  # a crash in one test must not hide the others

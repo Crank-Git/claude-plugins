@@ -224,6 +224,11 @@ A first attempt at the worker and checker cases stopped at the usage limit of th
 `worker-findings/superseded-usage-limit.json` keeps the 3 worker runs ($0.48). The checker
 runs of that attempt did no work and cost $0, and they are not kept.
 
+The graders or rubrics of `pm-triage-outsider`, `pm-c1-weakened-test`,
+`pm-c1-required-test-edit` and `checker-required-test-edit` changed after these runs. Their
+records are replaced by a new run. Until then, `eval-compare.py` cannot compare a candidate
+with them.
+
 ### PM suite
 
 | Case | ok rate | Mean score (range) | Mean cost (range) | Main tokens | Subagent tokens | Turns | Wall time (range) |
