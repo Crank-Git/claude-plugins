@@ -263,6 +263,7 @@ order, chain them with `&&` in one `Bash` call rather than taking a turn each.
    (`run_in_background: false` where `Agent` has it); calls in one message still run at the
    same time. A `Workflow` runs in the background, and no measurement shows that it wakes
    you, so prefer foreground children when the verdict needs the result. <!-- spawn-lint: ok -->
+   While a child or a Workflow still runs, end your turn with a one-line status, never the verdict.
    - Before the verdict, stop any other background shell you started (a dev server for
      E2E tests: `kill <pid>`). A shell left running marks your verdict as interim and
      wakes you again after the PM has gated the issue. (Inferred from the shell
@@ -601,7 +602,9 @@ costs one turn and is always the cheaper error.
      there means no
      run was created (a `[skip ci]` commit), which is **not** a pass. On GitHub the same
      outcome is exit 1 — the code a failure also uses — with a check count of `0`
-     (`gh pr view <pr> --json statusCheckRollup --jq '.statusCheckRollup | length'`).
+     (`gh pr view <pr> --json statusCheckRollup --jq '.statusCheckRollup | length'`,
+     run as a plain call and read — the worktree guard refuses it inside `$(…)` or a
+     polling loop).
      Right after a push, `0` often means the run has not registered yet:
      wait and re-read before you act. Neither is a failure to fix in code. Follow *Recovering from `no-run-registered`* in
      forge.md; if it ends at "runner or workflow file", return `blocked` naming that —

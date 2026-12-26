@@ -170,6 +170,7 @@ worktree guard in a dogfood run), then pass the path. Two reasons, both measured
 - In a worktree-isolated worker, the guard refused an inline multi-line body
   ("runs tea with the text … cannot be shown not to be git") and refuses any body built
   with `$(…)`. The file forms above were allowed on both forges (Claude Code 2.1.285).
+  This exact `$(…)` form was not measured on 2.1.358.
 
 On Gitea the JSON file holds the fields; build it with `jq -n --rawfile body <file>
 '{title: "WIP: <t>", head: "<branch>", base: "<base>", body: $body}' > <json>` so quoting

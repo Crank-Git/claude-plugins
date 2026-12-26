@@ -1469,6 +1469,10 @@ python3 evals/probes/worktrees.py --out <dir> --probe guard
 
 Change a rule only when a probe shows that it does not hold.
 
+Closed: no probe can list other sessions, and only the `isolation` and `messaging` probes can
+send a message. Not closed: a probe has the real HOME for its login, so its Bash can read the
+files of the user.
+
 ## Tests
 
 `python3 scripts/test-worker-cases.py` tests the worker suite and its graders, as the

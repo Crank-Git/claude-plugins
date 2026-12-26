@@ -10,6 +10,7 @@ and make no network call. Every sandbox is a temporary directory.
 import importlib.util
 import json
 import os
+import re
 import shutil
 import subprocess
 import sys
@@ -1081,6 +1082,61 @@ def test_refused_calls_name_their_source():
     check("refused 5" in result.stdout, f"the summary line gives the number of refused calls, got {result.stdout!r}")
 
 
+def test_a_refused_input_keeps_no_local_path():
+    spec = importlib.util.spec_from_file_location("run_evals_under_test", RUNNER)
+    runner = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(runner)
+    short = lambda command: runner.short_input({"command": command}, [("/x/sandbox/repo", "<repo>")])
+    for command in ("cat >/Users/bob/notes.txt", "ls 2>/home/bob/err.log", "echo x>>/Users/bob/.zshrc",
+                    "gcc -I/Users/bob/inc a.c", "cat //Users/bob/x", "open file:///Users/bob/x",
+                    'cat "/Users/bob/My Projects/secret/x"', "cat '/Users/bob/My Projects/secret/x'",
+                    "cat /Users/bob/My\\ Projects/secret/x", 'cat /Users/bob/"My Projects"/secret/x',
+                    'cat "/Users/bob/My Projects/secret/x', "echo don't; cat /Users/bob/My\\ Projects/secret",
+                    'bash -c "cd /root/secret && ls"', "ls 2>" + os.path.expanduser("~") + "/secret",
+                    "x" * 190 + " >/Users/bob/secret"):
+        text = short(command)
+        leaked = [part for part in ("bob", "Projects", "secret", "Users", os.path.expanduser("~"))
+                  if part in text]
+        check(not leaked and ("<path>" in text or text == "<input with a local path>"),
+              f"no part of a local path stays for {command!r}, got {text!r}")
+    for command in ("cat src/a.py docs/b.md", "gh api repos/acme/widgets/issues/65/sub_issues",
+                    "curl https://example.com/home/tmp/a", "cat '<repo>/tmp/a' <repo>/home/b",
+                    'echo "exit $?"; grep -n \'== "\' src/a.py', "echo don't stop"):
+        check(short(command) == command, f"{command!r} stays, got {short(command)!r}")
+    # The two refused calls of the committed auto-mode records.
+    with open(os.path.join(ROOT, "evals", "candidates", "135-auto-mode", "results.json")) as handle:
+        committed = re.findall(r'"input": ("(?:\\.|[^"\\])*")', handle.read())
+    check(len(committed) == 2, f"the committed records hold 2 refused calls, got {len(committed)}")
+    for text in map(json.loads, committed):
+        check(short(text.replace("<path>", "/x/plugin/scripts/forge.py")) == text,
+              f"a committed refused call keeps its text, got {text!r}")
+
+
+def test_only_a_message_probe_can_send_a_message():
+    path = os.path.join(ROOT, "evals", "probes", "worktrees.py")
+    root = tempfile.mkdtemp(prefix="run-evals-test-")
+    try:
+        fake, log = os.path.join(root, "fake-claude"), os.path.join(root, "argv.jsonl")
+        with open(fake, "w") as handle:
+            handle.write(f"#!{sys.executable}\nimport json, sys\n"
+                         f"open({log!r}, 'a').write(json.dumps(sys.argv[1:]) + '\\n')\n")
+        os.chmod(fake, 0o755)
+        result = subprocess.run([sys.executable, path, "--out", os.path.join(root, "out")],
+                                capture_output=True, text=True, env=dict(os.environ, IFE_CLAUDE=fake), timeout=120)
+        with open(log) as handle:
+            calls = [json.loads(line) for line in handle]
+    finally:
+        shutil.rmtree(root, ignore_errors=True)
+    disallowed = [argv[argv.index("--disallowedTools") + 1] for argv in calls]
+    spec = importlib.util.spec_from_file_location("worktrees_probe", path)
+    probe = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(probe)
+    open_probes = [name for name, value in zip(probe.PROBES, disallowed) if value == "ListAgents"]
+    check(len(disallowed) == len(probe.PROBES) and open_probes == ["isolation", "messaging"]
+          and set(disallowed) == {"ListAgents", "ListAgents,SendMessage"},
+          f"only the message probes keep SendMessage, got {disallowed}: {result.stderr}")
+
+
 def test_a_default_run_names_a_hook_from_its_transcripts():
     denials = [{"tool_name": "Bash", "tool_use_id": number, "tool_input": {"command": "gh issue list"}}
                for number in ("toolu_main", "toolu_child", "toolu_plain")]
@@ -1548,6 +1604,7 @@ for test in (test_fake_gh, test_runner_happy_path, test_runner_failures_and_ceil
              test_permission_mode_default_and_auto, test_refused_calls_name_their_source,
              test_a_run_with_no_result_has_no_refused_calls,
              test_a_default_run_names_a_hook_from_its_transcripts,
+             test_a_refused_input_keeps_no_local_path, test_only_a_message_probe_can_send_a_message,
              test_deploy_cases_reject_near_misses, test_merge_key_builds_a_merge_commit,
              test_a_merge_key_is_complete):
     try:

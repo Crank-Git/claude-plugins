@@ -51,8 +51,15 @@ PERMISSION_MODES = ("bypassPermissions", "auto")
 INPUT_LIMIT = 200
 # The field of a tool input that says what the call does, in the order of preference.
 INPUT_FIELDS = ("command", "file_path", "notebook_path", "path", "url", "query", "description", "pattern", "skill")
-# An absolute or home path. The lookbehind and `(?!//)` leave relative paths and URLs.
-LOCAL_PATH = re.compile(r"(?<![\w.>/-])(?!//)~?/[^\s'\"`;|&()<>,]+")
+# An absolute or home path, with its escaped spaces and quoted parts. The lookbehind and
+# `(?!//)` leave relative paths and URLs.
+LOCAL_PATH = re.compile(r"""(?<![\w.>/-])(?!//)~?/(?:\\.|"[^"]*"|'[^']*'|[^\s'"`;|&()<>,\\])+""")
+# A quoted string. The last group is empty when the quote does not close.
+QUOTED = re.compile(r"""(?<!\\)(["'])((?:\\.|(?!\1)[^\\])*)(\1?)""", re.DOTALL)
+# A path under one of these is local, also where LOCAL_PATH does not see its start.
+LOCAL_ROOTS = ("/Users/", "/home/", "/root/", "/private/", "/var/folders/", "/tmp/", "/Volumes/", "~/")
+WEB_URL = re.compile(r"""https?://[^\s'"`;|&()<>,]+""")
+HIDDEN_INPUT = "<input with a local path>"
 # The host variables a run takes: the system basics, and what `claude -p` reads to authenticate
 # and reach the API (https://code.claude.com/docs/en/env-vars). A run gets no other host variable.
 KEEP_ENV = frozenset({
@@ -381,6 +388,15 @@ def transcript_messages(transcript):
     return messages
 
 
+def holds_local_root(text, places):
+    """Whether the text still names a usual local root or the home directory of the run."""
+    text = WEB_URL.sub("", text)
+    for _, placeholder in places:
+        text = text.replace(placeholder + "/", "")
+    home = os.path.expanduser("~").rstrip("/")
+    return any(root in text for root in (*LOCAL_ROOTS, home) if root)
+
+
 def short_input(tool_input, places):
     """One line that says what a refused call tried, with no local path.
 
@@ -391,7 +407,22 @@ def short_input(tool_input, places):
                 json.dumps(tool_input, sort_keys=True))
     for directory, placeholder in places:
         text = text.replace(directory, placeholder)
-    return " ".join(LOCAL_PATH.sub("<path>", text).split())[:INPUT_LIMIT]
+    unclosed = []
+
+    def hide(match):
+        quote, body, end = match.groups()
+        if not (LOCAL_PATH.search(body) or holds_local_root(body, places)):
+            return match.group()
+        if not end:
+            unclosed.append(body)
+        return f"{quote}<path>{quote}"
+
+    text = LOCAL_PATH.sub("<path>", QUOTED.sub(hide, text))
+    # An unclosed quote or a root that stayed: the path can continue, so no part is safe.
+    if unclosed or holds_local_root(text, places):
+        return HIDDEN_INPUT
+    # The cut comes last, so that it cannot hide a part of a path from the patterns.
+    return " ".join(text.split())[:INPUT_LIMIT]
 
 
 def refused_calls(result, messages, spawns, places):

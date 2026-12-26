@@ -147,10 +147,11 @@ One headless `claude -p` run of each probe (`evals/probes/worktrees.py`), in
 | The notification of a kept tree has `worktreePath` and `worktreeBranch` | holds | 2.1.358 |
 | `SendMessage` resumes a completed agent in its tree and branch | holds | 2.1.358 |
 | A returned agent's tree is normally unlocked | holds, in one run; keep `-f -f` | 2.1.358 |
+| The worktree is `locked` while the agent is running, and locked again if it is resumed | not measured | 2.1.358 |
 | The scratchpad is shared and writable | not measured: the session named none | 2.1.358 |
 | A subagent that calls `EnterWorktree` moves the PM | does not hold with `name`: the call is refused. `path` not measured. The changelog names no version, so the ban stays | 2.1.358 |
 | `EnterWorktree` in the PM pins the session | not measured | 2.1.358 |
-| `run_in_background` changes nothing, and background is the default | does not hold in `-p`: `false` ran the call in the foreground, and a nested call without it did too (changelog 2.1.302) | 2.1.358 |
+| `run_in_background` changes nothing, and background is the default | does not hold in `-p`: no probe asks for `false`, but where a session sent it, the call returned the report of the agent. Without the parameter, a top-level call ran in the background and a nested call in the foreground (changelog 2.1.302) | 2.1.358 |
 | A parent's completion waits for its children | does not hold in `-p` with `run_in_background: true` | 2.1.358 |
 | The reply after a late child result replaces the first reply | not measured: nothing woke the parent | 2.1.358 |
 | A background shell does not hold the completion; the first notification is interim | holds | 2.1.358 |
@@ -159,7 +160,8 @@ One headless `claude -p` run of each probe (`evals/probes/worktrees.py`), in
 | `SendMessage` by `agentId` reaches an un-isolated agent | holds | 2.1.358 |
 | `name`, `team_name` and `mode` are absent without agent teams | holds | 2.1.358 |
 | `name` without `isolation` is a peer session with no notification | does not hold in `-p` with teams on: the text arrived. Interactive not measured, so the rule stays | 2.1.358 |
-| The guard allows the forms of its table, and refuses `cd` and `git -C` into the shared checkout | holds | 2.1.358 |
+| The guard allows plain `git`, `&&` and `;` chains, `git` inside `if`, `cd <own root>`, `git checkout HEAD -- <path>`, `bash <script>` and `rm` outside the tree. It refuses `cd` and `git -C` into the shared checkout | holds | 2.1.358 |
+| The guard allows `git -C <own root>` | not measured | 2.1.358 |
 | The guard refuses `$(git …)` and a `trap` string | does not hold | 2.1.358 |
 | The guard refuses `tea` in `$(…)`, in `while`, or with a runtime URL | does not hold (changelog 2.1.257 and 2.1.345) | 2.1.358 |
 | `Write` into the shared checkout is refused; a shell redirect succeeds | holds | 2.1.358 |

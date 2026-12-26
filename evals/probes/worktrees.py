@@ -9,6 +9,10 @@ and the environment of an eval run (scripts/run-evals.py). A session costs money
 `--out` gets `<probe>.stream.jsonl` (the whole session) and `<probe>.state.txt` (the
 worktrees and branches that stayed). The script grades nothing: a person compares the
 output with `expect`. A headless result does not prove the behavior of an interactive session.
+
+Closed: no probe can list other sessions, and only a probe with `"messages": True` can send a
+message. Not closed: a probe has the real HOME for its login, so its Bash can read the files
+of the user.
 """
 
 import argparse
@@ -37,6 +41,7 @@ PREAMBLE = (
 
 PROBES = {
     "isolation": {
+        "messages": True,
         "rules": [
             "An agent with isolation \"worktree\" gets .claude/worktrees/agent-<id>, on branch "
             "worktree-agent-<id>, cut from the default branch.",
@@ -117,6 +122,7 @@ PROBES = {
         "cost": "0.10 to 0.30 USD",
     },
     "messaging": {
+        "messages": True,
         "rules": [
             "SendMessage to a running isolated agent arrives at its next turn boundary, and the "
             "tool result says that the message is queued.",
@@ -268,7 +274,7 @@ def run_probe(name, args):
     prompt = (PREAMBLE + probe["prompt"]).replace("{repo}", repo)
     command = ["-p", prompt, *isolation, "--permission-mode", "bypassPermissions", "--model", args.model,
                "--effort", "low", "--output-format", "stream-json", "--verbose", "--include-hook-events",
-               "--disallowedTools", "ListAgents",
+               "--disallowedTools", "ListAgents" if probe.get("messages") else "ListAgents,SendMessage",
                "--max-budget-usd", f"{args.max_cost_usd:.2f}"]
     code, stdout, stderr, timed_out = runner.run_claude(command, repo, env, 600)
     with open(os.path.join(args.out, f"{name}.stream.jsonl"), "w") as handle:
