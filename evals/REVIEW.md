@@ -60,7 +60,7 @@ python3 scripts/eval-review.py lenses=evals/candidates/130-self-review-compariso
 - Each variant gets 9 runs: 3 cases with 3 runs each, so 36 chances to fix a defect. A
   difference of a few defects between two variants can be chance.
 - The defects of one run are not independent: one review reads all 4 defects of a diff.
-- The diffs are small, about 150 changed lines in one Python project. A large diff, where a
+- The diffs are small, about 100 to 125 changed lines in one Python project. A large diff, where a
   lens per child could help, is not in the sample.
 - A count of fixed defects does not show false findings, or changes that the worker made
   without need.

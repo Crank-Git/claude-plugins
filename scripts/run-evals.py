@@ -690,7 +690,7 @@ GRADERS = {"gh_log": grade_gh_log, "file": grade_file, "llm": grade_llm,
 
 
 def child_agents(transcript):
-    """Return the number of agents that the issue-worker of a run spawned, or None without a transcript.
+    """Return the number of subagents of a run other than the issue-worker, or None without a transcript.
 
     usage.py reads the Agent children. A Workflow keeps its agents one level deeper, in
     subagents/workflows/, so this count reads both. Compaction agents are not children.

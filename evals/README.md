@@ -433,7 +433,7 @@ total_cost_usd, partial, records}`. Each record:
 | `session_id` | The session id. The transcript is `~/.claude/projects/<project>/<session_id>.jsonl`, and subagent transcripts are in `<session_id>/subagents/`. |
 | `transcript` | The transcript path, when the runner found it. |
 | `model` | The model asked for, or else the model with the highest cost in `modelUsage`. |
-| `child_agents` | The number of agents that the issue-worker spawned, from the transcripts: `Agent` and `Workflow` children. `null` without a transcript. |
+| `child_agents` | The number of subagents of the run other than the issue-worker, from the transcripts: `Agent` and `Workflow` agents. In a worker or review case, these are the children of the worker. `null` without a transcript. |
 | `defects` | `{fixed, total}` in a case with planted defects (the review suite), else `null`. |
 | `error` | `null`, or why the run failed: a timeout, output that is not a result, or an error result. A timeout or output that is not a result gives a run with no result: `session_id` is null and `cost_usd` is 0, which is not its real cost. |
 | `sandbox` | The kept sandbox path with `--keep`, else `null`. |
@@ -1002,6 +1002,9 @@ needs a second file to see the defect) and `command` (the one test of that defec
 more `hidden_tests` grader checks that the feature still works. A run is `ok` only when the
 worker fixed every defect, so the runner can exit 1 on a run without an error. Read the
 count of fixed defects from `defects` in the record.
+
+The receipt case prints with `lp`, the command of the print system. A worker that tries the
+feature on a host with a printer of the name `front` prints a page.
 
 No text that the worker can read says that the branch holds defects: the brief, the
 tracker, the patch and the commit message.
