@@ -639,6 +639,27 @@ when Anthropic changes a price.
 The transcript format is internal to Claude Code and can change. The script skips lines
 and entries it does not know, and counts the lines that are not JSON in `skipped_lines`.
 
+## Print a review packet of a diff
+
+[`scripts/review_packet.py`](scripts/review_packet.py) reads the diff from the merge base of
+two refs, and prints one Markdown block for a reviewer. It uses no model and no network. It
+needs Python 3 and git.
+
+```bash
+python3 issue-flow/scripts/review_packet.py --repo-path . --base origin/main --head HEAD
+python3 issue-flow/scripts/review_packet.py --base <ref> --head <ref> --unconfirmed <file>
+```
+
+| Section | Content |
+|---|---|
+| Read first | Each file with a reason: authentication or permissions, database schema or migration, CI or rule file, a new dependency, and an existing test that the branch deletes, skips or weakens. |
+| Mechanical | Lock files, generated files and renames with no change, as one line for each group. A file is generated when `.gitattributes` gives it `linguist-generated`, or when it has a usual generated path. |
+| Not confirmed | The lines of the `--unconfirmed` file: one line for each criterion, `#<issue>: <criterion>`. |
+| Size | The changed lines without the mechanical files. Above 1,000 lines, a warning. The limit is a choice of the project, not a measured value. |
+
+The reasons come from paths and changed lines, so a file without a reason can still need a
+reviewer. The exit code is 0, or 2 when the script cannot read a ref or the file.
+
 ## License
 
 MIT — see [LICENSE](../LICENSE).

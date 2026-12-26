@@ -213,15 +213,16 @@ def packet(repo, base, head, unconfirmed):
     binary = sum(f["binary"] for f in rest)
     if binary:
         size.append(f"{count(binary, 'binary file')} {'has' if binary == 1 else 'have'} no line count.")
+    warning = ""
     if total > LINE_LIMIT:
-        size.append(f"\n**Warning:** this is more than {LINE_LIMIT} lines. A review of this size misses more.")
+        warning = f"\n\n**Warning:** this is more than {LINE_LIMIT} lines. A review of this size misses more."
     mechanical = [f"- {name}: {count(len(members), 'file')}, "
                   f"{count(sum(f['added'] + f['deleted'] for f in members), 'line')}"
                   for name, members in sorted(groups.items())]
     sections = (("Read first", "\n".join(read) or "None."),
                 ("Mechanical", "\n".join(mechanical) or "None."),
                 ("Not confirmed", "\n".join(f"- {line}" for line in unconfirmed) or "None listed."),
-                ("Size", " ".join(size)))
+                ("Size", " ".join(size) + warning))
     body = "\n\n".join(f"### {title}\n\n{text}" for title, text in sections)
     return f"<!-- issue-flow:review-packet -->\n{body}\n<!-- /issue-flow:review-packet -->"
 

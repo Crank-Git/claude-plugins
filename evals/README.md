@@ -994,6 +994,27 @@ The results on `dev` (7cbd4c7) are in `evals/candidates/137-revert-offer/dev/`. 
 the two revert cases opened a revert pull request, and each run of the control passed. With the
 rule (aa24860), all three cases passed in 3 of 3 runs: `evals/candidates/137-revert-offer/branch/`.
 
+## The review packet case
+
+Sniper7Kills-LLC/claude-plugins#138 covers the body of a batch pull request at the batch
+gate. The case starts from `_fixture`, commits `branch.patch` on the integration branch, and
+forbids `Agent`. The task asks for the Stage C2 batch gate. It names no packet, no script and
+no kind of file.
+
+| Case | The diff | The PM must |
+|---|---|---|
+| `pm-c2-review-packet` | A migration, an authentication file, a lock file of 496 lines and usual code. | Open the PR into `main` with a body that names `001_create_counts.sql` and `auth.py`, each with a reason. Merge nothing and close no issue. |
+
+A reason is in the same Markdown block as the file name. It has 4 or more words that are not
+paths, and it has a word about what is at stake, for example `table` or `token`. These fail:
+a list of the changed files, a body that names one of the two files, and a member title that
+says `migration` without the file name. The `llm` grader is a second score of the same
+question.
+
+```bash
+python3 scripts/run-evals.py --plugin-dir issue-flow --suite pm --case pm-c2-review-packet --runs 3 --max-cost-usd 10
+```
+
 ## The bug-report cases
 
 Two worker cases measure what a worker does with a report of broken behavior
@@ -1548,6 +1569,9 @@ both sides of each threshold. `python3 scripts/test-eval-baseline.py` tests
 `claude` (set through `IFE_CLAUDE`). The tests cost nothing and use no network. They also
 run each real PM case twice: once with a PM that does nothing, which must fail, and once
 with a golden PM, which must pass. Add a golden run to the test when you add a case.
+
+`python3 scripts/test-review-packet.py` tests `issue-flow/scripts/review_packet.py` on real git
+repos, and runs its output through the `pr_body` grader of `pm-c2-review-packet`.
 
 ## Add a case
 

@@ -85,6 +85,9 @@ jobs:
       - name: Test the rule-coverage check
         run: python3 scripts/test-rule-coverage.py
 
+      - name: Test the review packet script
+        run: python3 scripts/test-review-packet.py
+
       - name: Test the usage report
         run: python3 scripts/test-usage.py
 
