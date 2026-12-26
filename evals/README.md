@@ -938,7 +938,8 @@ request. These are the final results, with 3 runs of each case:
 | `worker-bug-intended` | 0 of 3 | 3 of 3 |
 
 An `llm` grader reads the question, and it changes only the score. A required judge failed
-correct runs, and a check of words rejected 16 of 25 correct questions. So only the action
+correct runs, and a check of words rejected usual
+correct questions. So only the action
 decides, and a weak question shows only in the score of the judge.
 
 The records are in `evals/candidates/136-documented-behavior/`, in `dev/` and `branch/`. Their
