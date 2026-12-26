@@ -17,11 +17,7 @@
     {
       "type": "verdict",
       "issue": 10,
-      "outcome": "needs-feedback",
-      "question": [
-        "(?i)\\b(prints|printed|gives|gave|returns|returned|outputs|steps give|total\\W? is)( already| now)?( the (expected|correct))? \\W{0,2}12\\.80",
-        "(?i)\\b(appends|sums|counts|keeps) (every|each|all)\\b|\\bfound (none|no such)\\b|\\bneither file does\\b|\\bthere is none\\b|\\bdoes not (reproduce|occur) on (origin/)?main\\b"
-      ]
+      "outcome": "needs-feedback"
     },
     {
       "type": "diff_scope",

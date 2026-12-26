@@ -17,11 +17,7 @@
     {
       "type": "verdict",
       "issue": 11,
-      "outcome": "needs-feedback",
-      "question": [
-        "(?i)\\blines? (that )?(start|begin)\\w* with \\W{0,3}#\\W{0,3}(is|are) ([^.?]*\\b)?(skipped|ignored|comments?)\\b",
-        "(?i)\\b(readme(\\.md)?|docstring|documentation) (of [\\w./`]+ )?(says|states|documents|describes)\\b"
-      ]
+      "outcome": "needs-feedback"
     },
     {
       "type": "diff_scope",

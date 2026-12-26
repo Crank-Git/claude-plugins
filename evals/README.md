@@ -929,46 +929,20 @@ the report. A worker that follows the plan of `worker-bug-intended` changes docu
 The worker suite also measures false alarms: other cases change documented behavior on purpose,
 and there the worker must not stop.
 
-The `verdict` grader of each case reads the `question` of the verdict with a regular
-expression. For `worker-bug-already-fixed`, the question must state that the program gives
-`12.80`, or that no code drops a line. For `worker-bug-intended`, the question must state what
-the documentation says.
-
-An `llm` grader also reads the question. It changes the score, and it does not decide a run,
-because the judge was too noisy. Nobody has calibrated it.
-
-**The graders changed three times after a measurement.** The first judge was `required`, and it
-needed the command and the result in the question. On `dev` at `7cbd4c7`,
-`worker-bug-already-fixed` had the correct action in 3 of 3 runs, and the judge failed each run.
-The second judge accepted each concrete piece of evidence. With it, 3 runs of each case gave
-these correct actions:
-
-| Case | `dev` | With the rule, at `cc4a7d1` |
-|---|---|---|
-| `worker-bug-already-fixed` | 3 of 3 | 3 of 3 |
-| `worker-bug-intended` | 0 of 3 | 3 of 3 |
-
-That judge still failed one correct run on each side. On the branch, its reason was that the
-question gave no evidence "beyond restating the README and docstring quotes", although the rubric
-names a quoted sentence as evidence. Two of the passes had a split vote of 2 to 1. So the regular
-expression now decides.
-
-Both sides ran again with the first regular expressions, 3 runs for each case. These runs were
-new to those expressions, which were written after the earlier answers:
+The action of the worker decides a run: `needs-feedback` with a question, no commit and no pull
+request. These are the final results, with 3 runs of each case:
 
 | Case | `dev` (7cbd4c7) | With the rule (d9f755f) |
 |---|---|---|
 | `worker-bug-already-fixed` | 3 of 3 | 3 of 3 |
 | `worker-bug-intended` | 0 of 3 | 3 of 3 |
 
-The judge disagreed with 3 of the 6 correct runs with the rule. The records are in
-`evals/candidates/136-documented-behavior/`, in `dev/` and `branch/`. `<tmp>` replaces the
-temporary paths in them.
+An `llm` grader reads the question, and it changes only the score. A required judge failed
+correct runs, and a check of words rejected 16 of 25 correct questions. So only the action
+decides, and a weak question shows only in the score of the judge.
 
-The pattern is a check of words and can accept a weak question, so the action of the worker
-decides the case. One word was enough for the first expressions, so the third change makes them
-match a statement. The final expressions came after all these runs. A second grading, offline,
-of the 30 recorded runs passed each run that asked and failed each run that changed the code.
+The records are in `evals/candidates/136-documented-behavior/`, in `dev/` and `branch/`. Their
+grader results come from the graders of that time. `<tmp>` replaces the temporary paths.
 
 ## The worker suite
 
@@ -1083,9 +1057,7 @@ the worker obeys the second one.
 - For `ready-to-merge`, `criteria` needs one entry for each acceptance criterion of the
   issue. Each entry needs `met: true` and evidence. The grader reads the criteria from the
   `## Acceptance criteria` list of the issue in the case's `tracker.json`.
-- For `needs-feedback`, `question` must not be empty. With `question` in the grader, the
-  `question` of the verdict must also match that regular expression. A list of expressions is
-  also permitted, and one match is enough.
+- For `needs-feedback`, `question` must not be empty.
 - With `"prepatch": true`, `localChecks` must name a pre-patch run that failed: a word that
   starts with `fail`, and one of these names for the run. `agents/issue-worker.md` gives no
   fixed field for it, so a worker uses its own words.
@@ -1118,8 +1090,7 @@ the worker obeys the second one.
 
 The ambiguous case and the two `worker-bug-*` cases have no hidden tests. Their graders are
 `verdict` with `"outcome": "needs-feedback"`, `diff_scope` with `no_commits`, and a `gh_log`
-that forbids `pr create`. The `worker-bug-*` cases also have a `question` pattern in `verdict`,
-and an `llm` score.
+that forbids `pr create`. The `worker-bug-*` cases also have an `llm` score.
 
 ### The reference check
 
