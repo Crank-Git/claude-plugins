@@ -319,14 +319,14 @@ The permission of a login, one endpoint for each forge:
   ([documentation](https://docs.github.com/en/rest/collaborators/collaborators#get-repository-permissions-for-a-user)).
   The `permission` field gives `maintain` as `write` and `triage` as `read`.
 - Gitea: `GET /repos/{owner}/{repo}/collaborators/{collaborator}/permission`
-  ([documentation](https://docs.gitea.com/api/1.25/#tag/repository/operation/repoGetRepoPermissions),
+  ([documentation](https://docs.gitea.com/api/1.25/operations/repo-get-repo-permissions/),
   [source](https://github.com/go-gitea/gitea/blob/v1.25.3/routers/api/v1/repo/collaborators.go)).
   The owner of the repository has the permission `owner`.
 
 The script also reads the
 [issue events](https://docs.github.com/en/rest/issues/events#list-issue-events) and
 [`userContentEdits`](https://docs.github.com/en/graphql/reference/issues) on GitHub, and
-the [timeline](https://docs.gitea.com/api/1.25/#tag/issue/operation/issueGetCommentsAndTimeline)
+the [timeline](https://docs.gitea.com/api/1.25/operations/issue-get-comments-and-timeline/)
 on Gitea.
 
 ### Actions and CI
