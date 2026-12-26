@@ -278,6 +278,80 @@ class Acceptance(unittest.TestCase):
         self.assertIn("Only admins can query all permissions", stderr.getvalue())
 
 
+def message(text):
+    """An API error body. `tea api` prints it and exits 0."""
+    return json.dumps({"message": text, "url": "http://gitea.example/api/swagger"})
+
+
+REFUSED = message("Only admins can query all permissions, repo admins can query all repo permissions, "
+                  "collaborators can query only their own")
+USER_OWNED = message("repo is not owned by an organization")
+
+
+class WriteCollaborator(unittest.TestCase):
+    """A Gitea token that is not an administrator token. The bodies are those of Gitea 1.25.3."""
+
+    def reader(self, teams=USER_OWNED, assignees=None, permission=REFUSED, forge="gitea"):
+        if assignees is None:
+            assignees = json.dumps([{"login": "Owner"}, {"login": "writer"}])
+        self.calls = []
+
+        def run(args):
+            path = args[-1].partition("?")[0]
+            self.calls.append(path)
+            if path.endswith("/permission"):
+                return 0, permission, ""
+            return 0, {"teams": teams, "assignees": assignees}[path.rsplit("/", 1)[1]], ""
+
+        return tt.Reader(forge, run=run)
+
+    def test_the_assignees_list_gives_write_access_after_a_refusal(self):
+        reader = self.reader()
+        self.assertEqual([reader.can_write(who) for who in ("owner", "writer", "reader", "outsider")],
+                         [True, True, False, False])
+        self.assertEqual(reader.lookups, dict.fromkeys(("owner", "writer", "reader", "outsider"), "assignees list"))
+        self.assertEqual(sum(path.endswith("/assignees") for path in self.calls), 1)
+
+    def test_the_list_is_not_used_for_an_organization_repository(self):
+        # Gitea also lists a team that can only read pull requests.
+        for teams in (json.dumps([{"name": "Owners"}]), "[]", message("Not Found"), "not json"):
+            reader = self.reader(teams=teams)
+            self.assertFalse(reader.can_write("writer"))
+            self.assertFalse(any(path.endswith("/assignees") for path in self.calls))
+
+    def test_a_refusal_of_both_lookups_is_no_access(self):
+        for assignees in (message("user should have any permission to read repository"), "null", "", "[1]"):
+            reader = self.reader(assignees=assignees)
+            self.assertFalse(reader.can_write("writer"))
+            self.assertEqual(reader.lookups, {})
+
+    def test_the_list_is_not_read_when_the_permission_endpoint_answers(self):
+        for permission in (json.dumps({"permission": "read"}), message("user does not exist [uid: 0, name: x]")):
+            reader = self.reader(permission=permission)
+            self.assertFalse(reader.can_write("writer"))
+            self.assertEqual([path.rsplit("/", 1)[1] for path in self.calls], ["permission"])
+
+    def test_github_has_no_second_lookup(self):
+        self.assertFalse(self.reader(forge="github").can_write("writer"))
+        self.assertEqual(len(self.calls), 1)
+
+    def test_the_output_says_which_lookup_gave_each_permission(self):
+        def run(args):
+            path = args[-1].partition("?")[0]
+            if path.endswith("/permission"):
+                return 0, REFUSED, ""
+            if path.endswith("/teams"):
+                return 0, USER_OWNED, ""
+            if path.endswith("/assignees"):
+                return 0, json.dumps([{"login": "kim"}]), ""
+            return 0, json.dumps([] if path.endswith("/comments") else issue("kim")), ""
+
+        result = tt.Reader("gitea", run=run).read(5)
+        self.assertEqual((result["accepted"], result["permission"]), (True, "write"))
+        self.assertEqual(result["lookups"], {"kim": "assignees list"})
+        self.assertEqual(read(Fake(issue("kim")))["lookups"], {"kim": "permission endpoint"})
+
+
 class Sanitize(unittest.TestCase):
     def test_accepted_outside_issue_has_no_html_comments_or_invisible_characters(self):
         hidden = "".join(chr(c) for c in (0x200B, 0x202E, 0x2066, 0xE0041, 0xFE0F, 0xE0101, 0x3164, 0x07))

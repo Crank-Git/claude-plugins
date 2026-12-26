@@ -39,6 +39,21 @@ failed lookup, an unknown login and a deleted account count as no write access.
 | Comment or review by a person with write access | The text, unchanged |
 | Comment or review by a different person, `finding:` comments included | Nothing. `heldBack` has the author and the URL |
 
+**Gitea: a token that is not an administrator token.** Gitea then refuses the permission
+of a different person. For a repository that a user owns, the script reads the assignees
+list, which has the owner and the collaborators with write access. `lookups` in the output
+says which of the two gave each permission. When both fail, the person has no write access.
+
+**Gitea: a repository of an organization.**
+
+- The script does not use the assignees list, because Gitea also lists a team member who
+  can only read pull requests. Use an administrator token of the repository. With a
+  different token, only your own login has a permission.
+- Gitea gives `read` for a person whose write access comes from a team only, unless the
+  team has administrator access or owns the organization. This includes a team that
+  writes to issues only. The script holds back their text. To let a worker read it, add
+  the person to the repository as a collaborator with `write`.
+
 **Acceptance.** A person with write access adds `status:ready`. Triage adds no `status:`
 label to an issue that is not accepted, and the digest lists it. The loop does not close,
 answer or delete it. The loop later changes `status:ready` for a different status label;
@@ -58,10 +73,10 @@ remove every `status:` label, then add `status:ready`.
   leaves line comments out after it divides the list into pages. References from a
   repository that you cannot read are left out in the same way, so a changed title of
   an issue can be missed.
-- **Gitea returns the permission of a different person only to a repository admin or a
-  site admin.** A collaborator with `write` is not an administrator. With such a token,
-  only your own login has a permission, and the text of every other person is held back,
-  the text of the repository owner included. Run the loop with an administrator token.
+- **What to do with such a pull request.** A person with write access reads it on the
+  forge and reviews or closes it there. To have the loop do the work, they file an issue
+  that states the work in their own words. Their comments on the pull request reach a
+  worker.
 - A review bot has no write access, so the script holds back its text. To act on a bot
   finding, a person with write access repeats it in a comment.
 - The script removes HTML comments and invisible characters only. Other Markdown can

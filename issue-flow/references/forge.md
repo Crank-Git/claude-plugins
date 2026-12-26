@@ -323,7 +323,13 @@ The permission of a login, one endpoint for each forge:
 - Gitea: `GET /repos/{owner}/{repo}/collaborators/{collaborator}/permission`
   ([documentation](https://docs.gitea.com/api/1.25/operations/repo-get-repo-permissions/),
   [source](https://github.com/go-gitea/gitea/blob/v1.25.3/routers/api/v1/repo/collaborators.go)).
-  The owner of the repository has the permission `owner`.
+  The owner of the repository has the permission `owner`. Gitea answers it only to a
+  repository admin, a site admin, or the person in question. After a refusal, for a
+  repository that a user owns, the script reads
+  [`GET /repos/{owner}/{repo}/assignees`](https://docs.gitea.com/api/1.25/operations/repo-get-assignees/).
+  [`GET /repos/{owner}/{repo}/teams`](https://docs.gitea.com/api/1.25/operations/repo-list-teams/)
+  tells whether an organization owns the repository
+  ([collaboration.md](../skills/issue-flow/references/collaboration.md)).
 
 The script also reads the
 [issue events](https://docs.github.com/en/rest/issues/events#list-issue-events) and

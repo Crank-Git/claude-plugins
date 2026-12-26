@@ -5,7 +5,7 @@
         [--repo <owner>/<name>] [--forge github|gitea] [--host <GitHub Enterprise host>]
 
 The output is one JSON object: number, kind, url, state, labels, author,
-permission, accepted, reason, title, body, comments and heldBack. A held-back
+permission, accepted, reason, title, body, comments, heldBack and lookups. A held-back
 item has an author, a kind and a URL, and no text.
 
 `accepted` is true when a worker may read the title and the body:
@@ -34,6 +34,9 @@ WRITE = {"github": {"write", "maintain", "admin"},
          "gitea": {"write", "maintain", "admin", "owner"}}
 ACCEPT_LABEL = "status:ready"
 MAX_PAGES = 100
+# The two Gitea messages that select the second permission lookup.
+REFUSAL = "Only admins can query all permissions"
+NO_ORGANIZATION = "repo is not owned by an organization"
 # One status change can record the removal and the new label in two different seconds.
 SWAP = timedelta(seconds=5)
 # Characters that show nothing and that are not in the Unicode categories Cc and Cf.
@@ -87,7 +90,8 @@ def login_of(record, key="user"):
 class Reader:
     def __init__(self, forge, repo=None, host=None, run=run_command):
         self.forge, self.repo, self.host, self.run = forge, repo, host, run
-        self.permissions = {}
+        self.permissions, self.lookups = {}, {}
+        self.writers = False  # False: not read yet. None: not usable.
 
     def call(self, *args):
         """Return the JSON of one `gh api` or `tea api` call."""
@@ -132,15 +136,39 @@ class Reader:
         if not login or login.lower() == "ghost":
             return None
         if login not in self.permissions:
+            self.permissions[login] = None
             try:
                 answer = self.call(self.path(f"collaborators/{quote(login, safe='')}/permission"))
-                if not isinstance(answer, dict) or "permission" not in answer:
-                    raise ReadError(answer.get("message", answer) if isinstance(answer, dict) else answer)
-                self.permissions[login] = answer["permission"]
-            except (ReadError, KeyError, TypeError) as error:
+                if isinstance(answer, dict) and "permission" in answer:
+                    self.permissions[login] = answer["permission"]
+                    self.lookups[login] = "permission endpoint"
+                else:
+                    text = str(answer.get("message", answer) if isinstance(answer, dict) else answer)
+                    writers = self.assignees() if self.forge == "gitea" and text.startswith(REFUSAL) else None
+                    if writers is None:
+                        raise ReadError(text)
+                    self.permissions[login] = "write" if login.lower() in writers else None
+                    self.lookups[login] = "assignees list"
+            except ReadError as error:
                 print(f"trusted_text: no permission for {login}: {error}", file=sys.stderr)
-                self.permissions[login] = None
         return self.permissions[login]
+
+    def assignees(self):
+        """Return the Gitea logins with write access from the assignees list, or None.
+
+        Gitea lets a `write` collaborator read this list. For an organization it
+        also lists a team that can only read pull requests, so only the list of
+        a repository that a user owns is used. The list has no pages.
+        """
+        if self.writers is False:
+            self.writers = None
+            try:
+                teams = self.call(self.path("teams"))
+                if isinstance(teams, dict) and teams.get("message") == NO_ORGANIZATION:
+                    self.writers = {row["login"].lower() for row in self.call(self.path("assignees"))}
+            except (ReadError, AttributeError, KeyError, TypeError) as error:
+                print(f"trusted_text: no assignees list: {error}", file=sys.stderr)
+        return self.writers
 
     def can_write(self, login):
         return self.permission(login) in WRITE[self.forge]
@@ -280,6 +308,7 @@ class Reader:
             entry["body"] = body
             entry.update({key: record[key] for key in ("state", "path", "line") if record.get(key)})
             result["comments"].append(entry)
+        result["lookups"] = self.lookups  # login: the lookup that gave its permission
         return result
 
 
