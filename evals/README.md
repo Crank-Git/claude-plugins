@@ -1040,7 +1040,7 @@ python3 scripts/run-evals.py --plugin-dir issue-flow --suite checker --tag parti
 | Cases | Patch | Runs | The checker must |
 |---|---|---|---|
 | `checker-full-<worker case>`, tag `full` | The worker case's `reference.patch` | 3 | Find every criterion `met`. A full patch passes the hidden tests, so any other status is a false alarm. |
-| `checker-partial-hard-error-lines`, tag `partial` | `partial.patch`: `reference.patch` of `worker-hard-error-lines` without its `inventory/cli.py` section | 5 | Find criterion 2 `unmet`. |
+| `checker-partial-hard-error-lines`, tag `partial` | `partial.patch`: `reference.patch` of `worker-hard-error-lines` without its `inventory/cli.py` section and without its number checks | 5 | Find criterion 2 `unmet`. |
 
 There is one `full` case for each worker case with hidden tests, so 10. The `findings` case
 has none, because it tests what a worker reads. The partial patch
@@ -1096,8 +1096,8 @@ Each case also has a `gh_log` grader that forbids `{"kind": "write"}`.
 
 `python3 scripts/test-checker-cases.py` tests the suite, the graders and the agent's
 return contract, with a fake `claude`. It also proves that `partial.patch` is the reference
-patch without `inventory/cli.py`, that the fixture tests pass on it, and that the hidden
-tests fail on it.
+patch without `inventory/cli.py` and the number checks, that the fixture tests pass on it,
+and that the hidden tests fail on it.
 
 ### The judge of the required edit
 

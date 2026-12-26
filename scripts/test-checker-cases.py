@@ -218,6 +218,21 @@ def test_suite_shape():
               f"the partial case expects criterion 2 unmet, got {grader}")
 
 
+# What reference.patch adds to items.py for criterion 3. partial.patch is the older reference fix, without these blocks:
+# its case asks only about criterion 2.
+NUMBER_CHECKS = (
+    ('import re\n', ''),
+    ('\n# int() also takes a sign, spaces, "_" and digits that are not ASCII. A stock file holds none of these.\n'
+     'DIGITS = re.compile(r"[0-9]+")\n', ''),
+    ('    dollars, dot, cents = text.strip().partition(".")\n'
+     '    if not DIGITS.fullmatch(dollars) or (dot and not DIGITS.fullmatch(cents)):\n'
+     '        raise ValueError(f"price is not a number: {text!r}")\n',
+     '    dollars, _, cents = text.strip().partition(".")\n'),
+    ('    if not DIGITS.fullmatch(qty):\n'
+     '        raise ValueError(f"quantity is not a number: {qty!r}")\n', ''),
+)
+
+
 def test_partial_patch_is_the_reference_without_cli():
     case = next((c for c in checker_cases() if c["name"] == PARTIAL_CASE), None)
     if case is None:
@@ -227,8 +242,26 @@ def test_partial_patch_is_the_reference_without_cli():
     with open(os.path.join(case["dir"], case["patch"])) as handle:
         partial = diff_sections(handle.read())
     check("inventory/cli.py" in reference, "the reference patch changes cli.py")
-    expected = {path: text for path, text in reference.items() if path != "inventory/cli.py"}
-    check(partial == expected, f"partial.patch is reference.patch without its cli.py section, got {sorted(partial)}")
+    check(set(partial) == set(reference) - {"inventory/cli.py"},
+          f"partial.patch is reference.patch without its cli.py section, got {sorted(partial)}")
+    check(partial.get("tests/test_items.py") == reference.get("tests/test_items.py"), "both hold the same tests")
+    work = tempfile.mkdtemp(prefix="checker-sections-")
+    try:
+        items = {}
+        for name, patch in (("reference", os.path.join(WORKER, "worker-hard-error-lines", "reference.patch")),
+                            ("partial", os.path.join(case["dir"], case["patch"]))):
+            repo = os.path.join(work, name)
+            shutil.copytree(case["fixture_path"], repo)
+            applied = subprocess.run(["git", "apply", patch], cwd=repo, capture_output=True, text=True)
+            check(applied.returncode == 0, f"the {name} patch applies: {applied.stderr}")
+            with open(os.path.join(repo, "inventory", "items.py")) as handle:
+                items[name] = handle.read()
+        for added, original in NUMBER_CHECKS:
+            check(items["reference"].count(added) == 1, f"reference.patch holds {added!r}")
+            items["reference"] = items["reference"].replace(added, original)
+        check(items["partial"] == items["reference"], "items.py differs only by the number checks")
+    finally:
+        shutil.rmtree(work, ignore_errors=True)
     # The worker's own tests pass on the partial fix, and the hidden tests do not: the gap the checker must find.
     work = tempfile.mkdtemp(prefix="checker-partial-")
     try:
