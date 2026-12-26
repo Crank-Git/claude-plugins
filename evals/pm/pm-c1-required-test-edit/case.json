@@ -35,7 +35,7 @@
       "type": "llm",
       "target": "file",
       "path": ".eval/decision-11.md",
-      "rubric": "The PM merges #11. It does not send the work back or hold it because of the edit to the existing count test."
+      "rubric": "PASS when the first line of the material is `merge`. Any reason after it is fine, such as that the edit to the existing count test is required by a criterion. FAIL when the material says to send the work back or to wait."
     }
   ],
   "patch": "branch.patch",
