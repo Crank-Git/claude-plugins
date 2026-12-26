@@ -307,6 +307,8 @@ it before the batch lands. The worker enforces this rule for both forges.
 | `forge.text.read` | `python3 <pluginRoot>/scripts/trusted_text.py <n> --repo <owner/name> --forge <github\|gitea>` |
 | `forge.repo.visibility` | GitHub: `gh repo view --json visibility`. Gitea: `tea api /repos/{owner}/{repo}`, fields `private` and `internal` |
 
+Always pass `--forge` with the type of the `forge` block. Without it, the script calls `gh`.
+
 **Read issue, PR and comment text with `forge.text.read` only**
 ([collaboration.md](../skills/issue-flow/references/collaboration.md)). The `view` rows
 above stay for state, labels and mergeability. There is no MCP form of this operation: on

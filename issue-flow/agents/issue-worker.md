@@ -124,7 +124,7 @@ silently drop one — the PM checks them at the merge gate and will send the wor
 
 Read your issue, your PR comments and reviews, and the findings log with this command
 only. `<n>` is the issue, the PR or the tracking issue; the repository and the forge are in
-your `forge` block:
+your `forge` block, and you always pass `--forge`:
 
 ```bash
 python3 <pluginRoot>/scripts/trusted_text.py <n> --repo <owner>/<repo> --forge <type>

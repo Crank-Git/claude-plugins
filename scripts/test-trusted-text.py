@@ -260,6 +260,23 @@ class Acceptance(unittest.TestCase):
         removed = [timeline("label", ACCEPTED_AT, "")]
         self.assertFalse(read(Fake(issue(), events=removed), "gitea")["accepted"])
 
+    def test_gitea_outside_pull_request_is_never_accepted(self):
+        # A page that has line comments only is `null`, so a later rename can be missed.
+        events = [{"type": "label", "body": "1", "created_at": ACCEPTED_AT,
+                   "user": {"login": "boss"}, "label": {"name": "status:ready"}}]
+        result = read(Fake(issue(pr=True), events=events), "gitea")
+        self.assertFalse(result["accepted"])
+        self.assertIsNone(result["body"])
+        self.assertIn("pull request", result["reason"])
+
+    def test_gitea_refusal_of_a_permission_lookup_shows_the_server_message(self):
+        # Gitea 1.25.3 sends this to a caller who is not an administrator, and `tea api` exits 0.
+        refusal = json.dumps({"message": "Only admins can query all permissions", "url": "u"})
+        stderr = io.StringIO()
+        with contextlib.redirect_stderr(stderr):
+            self.assertFalse(tt.Reader("gitea", run=lambda args: (0, refusal, "")).can_write("boss"))
+        self.assertIn("Only admins can query all permissions", stderr.getvalue())
+
 
 class Sanitize(unittest.TestCase):
     def test_accepted_outside_issue_has_no_html_comments_or_invisible_characters(self):
@@ -297,6 +314,11 @@ class Command(unittest.TestCase):
     def test_a_failed_issue_read_exits_1_and_prints_no_json(self):
         done = self.run_cli("sys.exit(1)", "5")
         self.assertEqual((done.returncode, done.stdout), (1, ""))
+
+    def test_a_failed_read_through_gh_names_the_forge_option(self):
+        done = self.run_cli("sys.stderr.write('unable to expand placeholder in path'); sys.exit(1)", "5")
+        self.assertEqual((done.returncode, done.stdout), (1, ""))
+        self.assertIn("--forge gitea", done.stderr)
 
 
 if __name__ == "__main__":

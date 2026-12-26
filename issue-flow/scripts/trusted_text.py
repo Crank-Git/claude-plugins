@@ -134,6 +134,8 @@ class Reader:
         if login not in self.permissions:
             try:
                 answer = self.call(self.path(f"collaborators/{quote(login, safe='')}/permission"))
+                if not isinstance(answer, dict) or "permission" not in answer:
+                    raise ReadError(answer.get("message", answer) if isinstance(answer, dict) else answer)
                 self.permissions[login] = answer["permission"]
             except (ReadError, KeyError, TypeError) as error:
                 print(f"trusted_text: no permission for {login}: {error}", file=sys.stderr)
@@ -215,6 +217,8 @@ class Reader:
         """Return (accepted, reason) for an item whose author has no write access."""
         if not any(label.startswith("status:") for label in labels):
             return False, "the author has no write access, and the item has no status label"
+        if self.forge == "gitea" and re.search(r"/pulls?/\d+$", url):
+            return False, "Gitea gives no complete label history for a pull request"
         try:
             history = self.history(number)
             since = self.accepted_at(history)
@@ -289,7 +293,8 @@ def main(argv=None):
     try:
         result = Reader(args.forge, args.repo, args.host).read(args.number)
     except ReadError as error:
-        print(f"trusted_text: {error}", file=sys.stderr)
+        hint = " The forge is github; for a Gitea repository, pass --forge gitea." if args.forge == "github" else ""
+        print(f"trusted_text: {error}{hint}", file=sys.stderr)
         return 1
     print(json.dumps(result, indent=2))
     return 0

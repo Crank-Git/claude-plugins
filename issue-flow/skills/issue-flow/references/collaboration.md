@@ -26,6 +26,8 @@ with one script, so the rule is in one place:
 python3 "${CLAUDE_PLUGIN_ROOT}/scripts/trusted_text.py" <n> --repo <owner/name> --forge <github|gitea>
 ```
 
+Always pass `--forge` with the type of the `forge` block. Without it, the script calls `gh`.
+
 Write access is the permission `write`, `maintain` or `admin`, or `owner` on Gitea. A
 failed lookup, an unknown login and a deleted account count as no write access.
 
@@ -51,9 +53,15 @@ remove every `status:` label, then add `status:ready`.
 - **Gitea keeps no edit history that the API returns.** The script cannot detect a changed
   body there. It detects a changed title. Read the body again before you rely on an old
   acceptance.
+- **Gitea does not accept a pull request from a person without write access.** Its title
+  and body are held back. The history of a pull request can end early, because Gitea
+  leaves line comments out after it divides the list into pages. References from a
+  repository that you cannot read are left out in the same way, so a changed title of
+  an issue can be missed.
 - **Gitea returns the permission of a different person only to a repository admin or a
-  site admin.** With a smaller token, only your own login has a permission, and the text
-  of every other person is held back.
+  site admin.** A collaborator with `write` is not an administrator. With such a token,
+  only your own login has a permission, and the text of every other person is held back,
+  the text of the repository owner included. Run the loop with an administrator token.
 - A review bot has no write access, so the script holds back its text. To act on a bot
   finding, a person with write access repeats it in a comment.
 - The script removes HTML comments and invisible characters only. Other Markdown can
