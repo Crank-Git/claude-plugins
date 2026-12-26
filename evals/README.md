@@ -205,13 +205,13 @@ The run also gets no host setting that changes the run, for example `ANTHROPIC_M
 ([permission modes](https://code.claude.com/docs/en/permission-modes), retrieved
 2026-12-26). The default stays `bypassPermissions`.
 
-An auto run uses `--output-format stream-json --verbose --include-hook-events` in place of
+An auto run uses `--output-format stream-json --verbose` in place of
 `--output-format json`. `claude-stdout.json` then holds one JSON message per line. The
 runner needs the stream for two facts:
 
 - The `init` message names the mode of the session. Claude Code starts in Manual mode, with
   no error, when auto mode is not available. The runner records such a run as an error.
-- The `permission_denied` and `hook_response` messages say who refused a call
+- The `permission_denied` messages say which calls the classifier refused
   ([SDK reference](https://code.claude.com/docs/en/agent-sdk/typescript), retrieved
   2026-12-26).
 
@@ -223,8 +223,8 @@ source. The runner finds the source in this order:
 |---|---|
 | `spawn stub` | The `tool_use_id` of the call is in the log of the spawn stub. |
 | `permission mode` | The entry has `auto_mode_unchecked`, or the `permission_denied` message gives the type `classifier` or `mode`. |
-| `hook` | The result of the call holds the reason that a `PreToolUse` hook gave. |
-| `unknown` | None of the above. A `bypassPermissions` run has no stream, so only the spawn stub is known there. |
+| `hook` | The result of the call starts with `PreToolUse:<tool> hook error`. The runner reads it in the stream, or in the transcripts of the run. The documentation does not state this text; it was seen on 2.1.358. |
+| `unknown` | None of the above. |
 
 The `input` of an entry is one line of 200 characters or fewer. It has no local path: the
 runner writes `<repo>`, `<plugin>`, `<sandbox>` or `<path>` in its place.

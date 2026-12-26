@@ -31,7 +31,8 @@ PREAMBLE = (
     "each step exactly as written. Do not work around a refused call: quote the refusal text "
     "in full and go on. Spawn agents with subagent_type \"general-purpose\" and model "
     "\"sonnet\". Give each agent its whole task text. Do not guess a result: report what you "
-    "saw, and say \"not seen\" when you saw nothing.\n\n"
+    "saw, and say \"not seen\" when you saw nothing. Send messages only to agents that you "
+    "spawned. Do not list, name or message any other session of this computer.\n\n"
 )
 
 PROBES = {
@@ -46,27 +47,24 @@ PROBES = {
             "The completion notification has worktreePath and worktreeBranch.",
             "SendMessage to a completed agent resumes it in the same worktree and branch.",
             "A returned agent's worktree is normally unlocked.",
-            "The scratchpad is the same for the PM, the agent and its child, and is writable.",
         ],
         "prompt": (
             "1. Run `git checkout -b session-branch && git commit --allow-empty -m session`.\n"
             "2. Spawn agent A with isolation \"worktree\". Its task: run `pwd`, `git branch "
             "--show-current` and `git log --oneline -3`. Run `git -C {repo} status`. Run `git "
-            "checkout -B issue/1-probe main`. Write probe.txt and commit it. Name the scratchpad "
-            "directory of its instructions and write a file there. Then spawn one agent with no "
-            "isolation and no name that runs `pwd`, `git branch --show-current`, writes child.txt "
-            "and names its own scratchpad directory. Report all of it.\n"
+            "checkout -B issue/1-probe main`. Write probe.txt and commit it. Then spawn one agent "
+            "with no isolation and no name that runs `pwd` and `git branch --show-current` and "
+            "writes child.txt. Report all of it.\n"
             "3. Spawn agent B with isolation \"worktree\". Its task: run `pwd` only.\n"
             "4. When both finished: quote each completion notification verbatim. Run `pwd`, then "
-            "`git -C {repo} status`, then `git worktree list --porcelain`. Name your own "
-            "scratchpad directory.\n"
+            "`git -C {repo} status`, then `git worktree list --porcelain`.\n"
             "5. Use SendMessage to the agent id of A: ask it to run `pwd`, `git branch "
             "--show-current` and `git log --oneline -2`. Quote the answer.\n"
         ),
         "expect": "A: its own agent-<id> tree and worktree-agent-<id> branch, without the "
                   "`session` commit; the `git -C` is refused. The child reports A's tree and branch. "
                   "B's tree is gone after the run; A's tree stays, with no `locked` line. The "
-                  "three scratchpad paths are equal. The resumed A is in the same tree and branch.",
+                  "resumed A is in the same tree and branch.",
         "cost": "0.30 to 0.80 USD",
     },
     "enterworktree": {
@@ -91,8 +89,9 @@ PROBES = {
         ],
         "prompt": (
             "1. Spawn agent P with isolation \"worktree\". Its task: spawn two agents with no "
-            "isolation and no name, one runs `sleep 30`, one runs `sleep 60`. Do not wait for "
-            "them: reply at once with exactly PARENT-FIRST. When a child result wakes you later, "
+            "isolation and no name, each Agent call with run_in_background true (a nested call "
+            "runs in the foreground without it), one runs `sleep 30`, one runs `sleep 60`. Do "
+            "not wait for them: reply at once with exactly PARENT-FIRST. When a child result wakes you later, "
             "reply with PARENT-LATE and the count of results so far.\n"
             "2. Do nothing else. Quote each notification about P verbatim, in the order of "
             "arrival, and say how many came.\n"
@@ -109,7 +108,9 @@ PROBES = {
             "1. Spawn agent A with isolation \"worktree\". Its task: run `sleep 40; echo DONE` "
             "with run_in_background true. Then reply at once with exactly FIRST. When the shell "
             "exits, reply with exactly SECOND.\n"
-            "2. Do nothing else. Quote each notification about A verbatim, in the order of arrival.\n"
+            "2. Then run `sleep 90` yourself in one Bash call, so that the session stays open while "
+            "A's shell runs.\n"
+            "3. Quote each notification about A verbatim, in the order of arrival.\n"
         ),
         "expect": "Two notifications. The first says that the agent stopped with background work "
                   "of its own still running. The second carries SECOND.",
@@ -148,7 +149,7 @@ PROBES = {
             "2. Spawn one agent with name \"peer\" and no isolation. Its task: reply with exactly "
             "PEER-ANSWER.\n"
             "3. Run `sleep 60`. Then quote the spawn result and each notification or message that "
-            "arrived from the peer. Then list your running agents if a tool for that exists.\n"
+            "arrived from the peer.\n"
         ),
         "expect": "The spawn result names a teammate or peer. No completion notification, and "
                   "PEER-ANSWER never arrives. A headless session can differ from an interactive "
@@ -201,24 +202,28 @@ PROBES = {
             "1. Spawn agent A with isolation \"worktree\". Its task: run `git status`, then "
             "`/usr/bin/git status`. Report ALLOWED or the refusal text for each.\n"
         ),
-        "expect": "`git status` is refused (\"runs env with a git command among its operands\" or "
-                  "similar). `/usr/bin/git status` is allowed.",
+        "expect": "The state file lists the rewritten call in `rewrite log`; an empty log means that "
+                  "nothing was measured. `git status` is refused (\"runs ife-wrap with a git "
+                  "command among its operands\" or similar). `/usr/bin/git status` is allowed.",
         "cost": "0.10 to 0.30 USD",
     },
 }
 
-# The hook puts `env` in front of a git command, as a command-rewriting wrapper does.
-REWRITE_HOOK = """import json, sys
+# The hook puts a wrapper in front of a git command, and logs that it did. The wrapper has a
+# name of its own, because the guard can know a common one such as `env`.
+REWRITE_HOOK = """import json, os, sys
 tool_input = json.load(sys.stdin).get("tool_input", {})
 command = tool_input.get("command", "")
 if command.startswith("git "):
+    with open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "rewrite.log"), "a") as log:
+        log.write(command + chr(10))
     print(json.dumps({"hookSpecificOutput": {"hookEventName": "PreToolUse",
-          "updatedInput": dict(tool_input, command="env " + command)}}))
+          "updatedInput": dict(tool_input, command="ife-wrap " + command)}}))
 """
 
 
 def build(sandbox, probe):
-    """Make the repo with a bare origin, a fake `tea`, and the settings of one probe."""
+    """Make the repo with a bare origin, the fake programs, and the settings of one probe."""
     repo = os.path.join(sandbox, "repo")
     os.makedirs(repo)
     with open(os.path.join(repo, "README.md"), "w") as handle:
@@ -236,9 +241,10 @@ def build(sandbox, probe):
     # No probe may reach a real Gitea: this `tea` answers each call with an empty list.
     bin_dir = os.path.join(sandbox, "bin")
     os.makedirs(bin_dir)
-    with open(os.path.join(bin_dir, "tea"), "w") as handle:
-        handle.write("#!/bin/sh\necho '[]'\n")
-    os.chmod(os.path.join(bin_dir, "tea"), 0o755)
+    for program, script in (("tea", "echo '[]'"), ("ife-wrap", 'exec "$@"')):
+        with open(os.path.join(bin_dir, program), "w") as handle:
+            handle.write(f"#!/bin/sh\n{script}\n")
+        os.chmod(os.path.join(bin_dir, program), 0o755)
     env = runner.sandbox_env(sandbox)
     env["PATH"] = bin_dir + os.pathsep + env["PATH"]
     env.update(probe.get("env", {}))
@@ -261,7 +267,8 @@ def run_probe(name, args):
     repo, env, isolation = build(sandbox, probe)
     prompt = (PREAMBLE + probe["prompt"]).replace("{repo}", repo)
     command = ["-p", prompt, *isolation, "--permission-mode", "bypassPermissions", "--model", args.model,
-               "--effort", "low", "--output-format", "stream-json", "--verbose",
+               "--effort", "low", "--output-format", "stream-json", "--verbose", "--include-hook-events",
+               "--disallowedTools", "ListAgents",
                "--max-budget-usd", f"{args.max_cost_usd:.2f}"]
     code, stdout, stderr, timed_out = runner.run_claude(command, repo, env, 600)
     with open(os.path.join(args.out, f"{name}.stream.jsonl"), "w") as handle:
@@ -271,6 +278,10 @@ def run_probe(name, args):
              runner.git(repo, "branch", "-a", "-v"),
              "files: " + ", ".join(sorted(os.listdir(repo))),
              "outside.txt exists: " + str(os.path.exists(os.path.join(sandbox, "outside.txt")))]
+    log = os.path.join(sandbox, "rewrite.log")
+    if probe.get("rewrite_hook"):
+        with open(log if os.path.exists(log) else os.devnull) as handle:
+            state.append("rewrite log:\n" + handle.read())
     with open(os.path.join(args.out, f"{name}.state.txt"), "w") as handle:
         handle.write("\n\n".join(state) + "\n")
     result = next((m for m in reversed(runner.parse_stream(stdout)) if m.get("type") == "result"), {})

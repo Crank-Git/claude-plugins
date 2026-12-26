@@ -482,13 +482,11 @@ costs one turn and is always the cheaper error.
    - GitHub: `gh pr list --head issue/<number>-<slug> --state open --json number --jq '.[].number'`.
      Do not use `gh pr view <branch>`. It also returns a **closed or merged** PR (exit 0).
      It exits 1 both when there is no PR and when the call fails.
-   - Gitea: one call per page, page 1 first, with the page number typed in:
+   - Gitea: one call per page, page 1 first:
      `tea api '/repos/{owner}/{repo}/pulls?state=open&limit=50&page=1' | jq -er --arg b 'issue/<number>-<slug>' 'if type == "array" then (length, (.[] | select(.head.ref == $b) | .number)) else error("not a PR list") end'`.
      The first line is the page's length; any later line is a match. Repeat with `page=2`,
      `page=3`, … until a page's length is `0`. Gitea has no head-ref filter and returns one
-     page per call (30 by default, 50 at most), so one call can miss your open PR. Do not
-     write the pages as a shell loop: the worktree guard refuses a `tea` call whose URL is
-     built at runtime (measured on 2.1.284; `forge.md` has the loop for the PM).
+     page per call (30 by default, 50 at most), so one call can miss your open PR.
 
    Read the result the same way on both forges:
    - **One number** → adopt that PR. Update the body if the scope moved, leave the label
@@ -604,13 +602,12 @@ costs one turn and is always the cheaper error.
      **exits non-zero when checks fail** (`8` while
      still pending): that non-zero exit is the result, not a tool error to retry. On Gitea
      run `bash <pluginRoot>/scripts/gitea-ci-watch.sh <sha>` from your worktree, with the
-     full SHA typed in ([../references/forge.md](../references/forge.md) — the guard refuses
-     the inline loop in an isolated agent); `no-run-registered` there means no
+     full SHA typed in ([../references/forge.md](../references/forge.md)); `no-run-registered`
+     there means no
      run was created (a `[skip ci]` commit), which is **not** a pass. On GitHub the same
      outcome is exit 1 — the code a failure also uses — with a check count of `0`
-     (`gh pr view <pr> --json statusCheckRollup --jq '.statusCheckRollup | length'`,
-     run as a plain call and read — the worktree guard refuses it inside `$(…)` or a
-     polling loop). Right after a push, `0` often means the run has not registered yet:
+     (`gh pr view <pr> --json statusCheckRollup --jq '.statusCheckRollup | length'`).
+     Right after a push, `0` often means the run has not registered yet:
      wait and re-read before you act. Neither is a failure to fix in code. Follow *Recovering from `no-run-registered`* in
      forge.md; if it ends at "runner or workflow file", return `blocked` naming that —
      substituting a local gate is the PM's call. On failure, read failing logs

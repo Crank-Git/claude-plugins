@@ -19,8 +19,8 @@ harness models it, and the failure mode that made this rule necessary.
   [Teardown](#teardown-is-still-the-pms-job) — **and immediately on `checkpoint`**, before
   the replacement worker is spawned.
 
-All harness behavior recorded here was measured on **Claude Code 2.1.224**; re-verify
-against the running version if something reads as stale.
+The harness behavior here was measured on **Claude Code 2.1.224** or the version that the
+text names. [Results on 2.1.358](#results-on-21358) gives what still holds.
 
 ## Why: two different pins
 
@@ -78,12 +78,9 @@ Verified by direct measurement on 2.1.224, with two workers running concurrently
   makes the rework path below safe.
 - `SendMessage` to a **still-running** worker is delivered too — see
   [Messaging a worker](#messaging-a-worker).
-- **Do not pass `run_in_background` to `Agent`.** It composed with `isolation` when this
-  section was first measured on 2.1.224, but on 2.1.232 it is present in the tool schema
-  on some sessions and absent on others, and where it is present it changes nothing —
-  including on the named un-isolated spawn below, which it does **not** rescue. Background
-  is the default for a subagent either way. It stays correct on `Bash` calls, which is a
-  different tool and a different parameter. <!-- spawn-lint: ok -->
+- **Do not pass `run_in_background` to `Agent`.** It does **not** rescue the named
+  un-isolated spawn below. It stays correct on `Bash` calls, which is a different tool and
+  a different parameter. <!-- spawn-lint: ok -->
 - Neither agent's directory moved when the other started or finished.
 - The PM's working directory never moved, and `git -C <checkout>` from the PM returned
   exit 0 throughout — including compound commands.
@@ -123,16 +120,54 @@ Measured on 2.1.284 (isolated parents; unnamed un-isolated children that slept 2
 
   | Allowed | Refused |
   |---|---|
-  | plain `git …`, `&&` / `;` chains, `git` inside `if` | `$(git …)` anywhere, e.g. `base=$(git merge-base …)` |
+  | plain `git …`, `&&` / `;` chains, `git` inside `if` | `$(git …)`, e.g. `base=$(git merge-base …)` (1) |
   | `cd <own root> \|\| exit 1; …`, `git -C <own root>` | `cd` into the shared checkout, `git -C <shared checkout>` |
-  | literal `tea api '…' \| jq …`, also inside `for` | `tea` with a URL built at runtime (`page=$page`), or inside `$(…)` or a `while` loop |
-  | `git checkout <sha> -- <paths>`, `bash <script>`, `rm` (even outside the tree) | a `trap '…'` string |
+  | `tea`, also inside `$(…)`, a loop, or with a URL built at runtime | a `trap '…'` string (1) |
+  | `git checkout <sha> -- <paths>`, `bash <script>`, `rm` (even outside the tree) | |
+
+  The `tea` row is from 2.1.358.
+
+  (1) 2.1.358 allowed it. The changelog names no version for the change, so keep the forms
+  that avoid it.
 
   A `PreToolUse` hook that rewrites commands changes what the guard sees. With a hook
   that turns every `git …` into `<wrapper> git …`, every `git` call a worker made was
   refused ("runs <wrapper> with a git command among its operands"), and one worker could
   only proceed through `/usr/bin/git`. The runbook forms in `agents/issue-worker.md` are
   the allowed shapes; the PM runs on the main thread and is not guarded this way.
+
+## Results on 2.1.358
+
+One headless `claude -p` run of each probe (`evals/probes/worktrees.py`), in
+`bypassPermissions` mode. An interactive session can differ.
+
+| Rule | Result | Version |
+|---|---|---|
+| An isolated agent gets its own tree and `worktree-agent-<id>` branch, from the default branch | holds | 2.1.358 |
+| Its `git -C <shared checkout>` is refused; the PM's directory and `git -C` stay usable | holds | 2.1.358 |
+| A child with no `isolation` runs in its parent's tree and branch | holds | 2.1.358 |
+| An unchanged tree is removed; a tree with a commit stays | holds | 2.1.358 |
+| The notification of a kept tree has `worktreePath` and `worktreeBranch` | holds | 2.1.358 |
+| `SendMessage` resumes a completed agent in its tree and branch | holds | 2.1.358 |
+| A returned agent's tree is normally unlocked | holds, in one run; keep `-f -f` | 2.1.358 |
+| The scratchpad is shared and writable | not measured: the session named none | 2.1.358 |
+| A subagent that calls `EnterWorktree` moves the PM | does not hold with `name`: the call is refused. `path` not measured. The changelog names no version, so the ban stays | 2.1.358 |
+| `EnterWorktree` in the PM pins the session | not measured | 2.1.358 |
+| `run_in_background` changes nothing, and background is the default | does not hold in `-p`: `false` ran the call in the foreground, and a nested call without it did too (changelog 2.1.302) | 2.1.358 |
+| A parent's completion waits for its children | not measured: the children ran in the foreground | 2.1.358 |
+| The reply after a late child result replaces the first reply | not measured | 2.1.358 |
+| A background shell does not hold the completion; the first notification is interim | holds | 2.1.358 |
+| A second notification follows when the shell exits | not measured: the session ended first | 2.1.358 |
+| `SendMessage` to a running agent is queued and arrives at a turn boundary | holds | 2.1.358 |
+| `SendMessage` by `agentId` reaches an un-isolated agent | holds | 2.1.358 |
+| `name`, `team_name` and `mode` are absent without agent teams | holds | 2.1.358 |
+| `name` without `isolation` is a peer session with no notification | does not hold in `-p` with teams on: the text arrived. Interactive not measured, so the rule stays | 2.1.358 |
+| The guard allows the forms of its table, and refuses `cd` and `git -C` into the shared checkout | holds | 2.1.358 |
+| The guard refuses `$(git …)` and a `trap` string | does not hold | 2.1.358 |
+| The guard refuses `tea` in `$(…)`, in `while`, or with a runtime URL | does not hold (changelog 2.1.257 and 2.1.345) | 2.1.358 |
+| `Write` into the shared checkout is refused; a shell redirect succeeds | holds | 2.1.358 |
+| A hook that rewrites `git` makes the guard refuse it | not measured: no record that the hook ran | 2.1.358 |
+| The `worktree.*` settings below exist | not measured in the CLI | 2.1.358 |
 
 ## Messaging a worker
 

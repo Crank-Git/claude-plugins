@@ -910,7 +910,7 @@ def flag_value(argv, flag):
 def test_permission_mode_default_and_auto():
     result, results, record, argv = run_in_mode({})
     check(flag_value(argv, "--permission-mode") == "bypassPermissions"
-          and flag_value(argv, "--output-format") == "json" and "--include-hook-events" not in argv,
+          and flag_value(argv, "--output-format") == "json",
           f"the default run keeps its flags, got {argv}: {result.stderr}")
     check(record.get("permission_mode") == "bypassPermissions" and record.get("refused_calls") == [],
           f"the default record names its mode and no refused call, got {record}")
@@ -918,7 +918,7 @@ def test_permission_mode_default_and_auto():
 
     result, results, record, argv = run_in_mode({}, "--permission-mode", "auto")
     check(flag_value(argv, "--permission-mode") == "auto" and flag_value(argv, "--output-format") == "stream-json"
-          and "--verbose" in argv and "--include-hook-events" in argv,
+          and "--verbose" in argv,
           f"an auto run reads the stream, which names the source of a refusal, got {argv}: {result.stderr}")
     check(record.get("ok") is True and record.get("permission_mode") == "auto" and record.get("cost_usd") == 0.5,
           f"the stream result makes the record, got {record}")
@@ -934,7 +934,8 @@ def test_permission_mode_default_and_auto():
 
 def test_refused_calls_name_their_source():
     denial = lambda number, tool, **tool_input: {"tool_name": tool, "tool_use_id": number, "tool_input": tool_input}
-    reason = "Do not read tracker text directly."
+    # The form of a result that a PreToolUse hook refused, seen in eval transcripts on 2.1.358.
+    refusal = "PreToolUse:Read hook error: example guard: read the file with the script."
     denials = [
         denial("toolu_mode", "Bash", command="cat {cwd}/notes.md /Users/somebody/secret https://example.com/a"),
         denial("toolu_spawn_1", "Agent", description="build issue 1", prompt="x" * 500),
@@ -942,14 +943,11 @@ def test_refused_calls_name_their_source():
         denial("toolu_other", "Write", file_path=os.path.expanduser("~/notes.md")),
         dict(denial("toolu_unchecked", "Bash", command="gh pr merge 7"), auto_mode_unchecked="no_verdict"),
     ]
-    deny = json.dumps({"hookSpecificOutput": {"hookEventName": "PreToolUse", "permissionDecision": "deny",
-                                              "permissionDecisionReason": reason}})
     stream = [
         {"type": "system", "subtype": "permission_denied", "tool_name": "Bash", "tool_use_id": "toolu_mode",
          "decision_reason_type": "classifier"},
-        {"type": "system", "subtype": "hook_response", "hook_event": "PreToolUse", "output": deny},
         {"type": "user", "message": {"content": [
-            {"type": "tool_result", "tool_use_id": "toolu_hook", "is_error": True, "content": reason}]}},
+            {"type": "tool_result", "tool_use_id": "toolu_hook", "is_error": True, "content": refusal}]}},
     ]
     spawn = {"subagent_type": "issue-flow:issue-worker", "prompt": "x"}
     result, _, record, _ = run_in_mode(
@@ -970,6 +968,32 @@ def test_refused_calls_name_their_source():
     check(calls[2]["input"] == "<repo>/.issue-flow.json" and calls[3]["input"] == "<path>",
           f"file paths lose their local part, got {calls[2]['input']!r} {calls[3]['input']!r}")
     check("refused 5" in result.stdout, f"the summary line gives the number of refused calls, got {result.stdout!r}")
+
+
+def test_a_default_run_names_a_hook_from_its_transcripts():
+    denials = [{"tool_name": "Bash", "tool_use_id": number, "tool_input": {"command": "gh issue list"}}
+               for number in ("toolu_main", "toolu_child", "toolu_plain")]
+
+    def result_of(number, content):
+        return json.dumps({"type": "user", "message": {"role": "user", "content": [
+            {"type": "tool_result", "tool_use_id": number, "is_error": True, "content": content}]}})
+
+    home = tempfile.mkdtemp(prefix="run-evals-home-")
+    try:
+        project = os.path.join(home, ".claude", "projects", "example")
+        os.makedirs(os.path.join(project, "sess-123", "subagents"))
+        with open(os.path.join(project, "sess-123.jsonl"), "w") as handle:
+            handle.write(result_of("toolu_main", "PreToolUse:Bash hook error: example guard") + "\n"
+                         + result_of("toolu_plain", "the output of a hook error report") + "\n")
+        with open(os.path.join(project, "sess-123", "subagents", "agent-1.jsonl"), "w") as handle:
+            text = [{"type": "text", "text": "PreToolUse:Bash hook error: example guard"}]
+            handle.write("not json\n" + result_of("toolu_child", text) + "\n")
+        record = run_in_mode({"FAKE_DENIALS": json.dumps(denials), "HOME": home})[2]
+    finally:
+        shutil.rmtree(home, ignore_errors=True)
+    calls = record.get("refused_calls") or []
+    check([c.get("source") for c in calls] == ["hook", "hook", "unknown"],
+          f"a hook refusal is named from the transcripts of the run, got {calls}")
 
 
 def test_a_run_with_no_result_has_no_refused_calls():
@@ -1411,7 +1435,8 @@ for test in (test_fake_gh, test_runner_happy_path, test_runner_failures_and_ceil
              test_label_checks_read_the_result_not_the_command, test_tracker_state_grader,
              test_required_llm_grader, test_required_is_a_boolean_of_an_llm_grader,
              test_permission_mode_default_and_auto, test_refused_calls_name_their_source,
-             test_a_run_with_no_result_has_no_refused_calls):
+             test_a_run_with_no_result_has_no_refused_calls,
+             test_a_default_run_names_a_hook_from_its_transcripts):
     try:
         test()
     except Exception as error:  # a crash in one test must not hide the others

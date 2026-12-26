@@ -330,30 +330,35 @@ def parse_stream(stdout):
     return messages
 
 
-def content_blocks(message):
-    content = (message.get("message") or {}).get("content")
-    return [block for block in content if isinstance(block, dict)] if isinstance(content, list) else []
+# Claude Code starts the result of a call that a hook refused with this text. The text is not
+# in the documentation; it was seen in eval transcripts on 2.1.358.
+HOOK_REFUSAL = re.compile(r"PreToolUse:\S+ hook error")
 
 
-def hook_deny_reasons(messages):
-    """The reason of each `PreToolUse` hook that refused a call.
-
-    A hook response names no tool call, so the reason in a tool result is the only link.
-    """
-    reasons = []
+def tool_results(messages):
+    """{tool_use_id: text} of the tool results in stream messages or transcript lines."""
+    found = {}
     for message in messages:
-        if message.get("subtype") != "hook_response" or message.get("hook_event") != "PreToolUse":
-            continue
-        if message.get("exit_code") == 2:
-            reasons.append((message.get("stderr") or "").strip())
-            continue
-        try:
-            output = json.loads(message.get("output") or message.get("stdout") or "")["hookSpecificOutput"]
-            if output.get("permissionDecision") == "deny":
-                reasons.append(str(output.get("permissionDecisionReason") or "").strip())
-        except (json.JSONDecodeError, KeyError, TypeError, AttributeError):
-            continue
-    return [reason for reason in reasons if reason]
+        content = (message.get("message") or {}).get("content")
+        for block in content if isinstance(content, list) else []:
+            if isinstance(block, dict) and block.get("type") == "tool_result":
+                text = block.get("content")
+                if isinstance(text, list):
+                    text = " ".join(str(part.get("text", "")) for part in text if isinstance(part, dict))
+                found[block.get("tool_use_id")] = str(text or "")
+    return found
+
+
+def transcript_messages(transcript):
+    """The lines of the main transcript of a run and of its subagents."""
+    if not transcript:
+        return []
+    subagents = os.path.join(transcript[: -len(".jsonl")], "subagents", "**", "*.jsonl")
+    messages = []
+    for path in [transcript, *glob.glob(subagents, recursive=True)]:
+        with open(path, errors="replace") as handle:
+            messages += parse_stream(handle.read())
+    return messages
 
 
 def short_input(tool_input, places):
@@ -373,15 +378,12 @@ def refused_calls(result, messages, spawns, places):
     """One {tool, input, source} per entry of the result's `permission_denials`.
 
     The entry itself names no source. The source comes from the log of the spawn stub, from the
-    `permission_denied` and hook messages of the stream, or it is "unknown".
+    `permission_denied` messages of the stream, from the result of the call, or it is "unknown".
     """
     stubbed = {spawn.get("tool_use_id") for spawn in spawns} - {None}
     decided = {m.get("tool_use_id"): m.get("decision_reason_type")
                for m in messages if m.get("subtype") == "permission_denied"}
-    tool_results = {block.get("tool_use_id"): json.dumps(block.get("content"))
-                    for message in messages for block in content_blocks(message)
-                    if block.get("type") == "tool_result"}
-    reasons = [json.dumps(reason)[1:-1] for reason in hook_deny_reasons(messages)]
+    results = tool_results(messages)
     calls = []
     for denial in result.get("permission_denials") or []:
         call_id = denial.get("tool_use_id")
@@ -389,7 +391,7 @@ def refused_calls(result, messages, spawns, places):
             source = "spawn stub"
         elif denial.get("auto_mode_unchecked") or decided.get(call_id) in ("classifier", "mode"):
             source = "permission mode"
-        elif any(reason in tool_results.get(call_id, "") for reason in reasons):
+        elif HOOK_REFUSAL.match(results.get(call_id, "")):
             source = "hook"
         else:
             source = "unknown"
@@ -894,8 +896,8 @@ def run_case(case, run_number, args, variant, budget_left, run_dir):
     claude_args = ["-p", prompt, "--plugin-dir", plugin, *isolation_args(case.get("stub_spawns") is True),
                    "--permission-mode", args.permission_mode, "--effort", args.effort]
     if args.permission_mode == "auto":
-        # Only the stream says which mode the session started in, and who refused a call.
-        claude_args += ["--output-format", "stream-json", "--verbose", "--include-hook-events"]
+        # Only the stream says which mode the session started in, and what the classifier refused.
+        claude_args += ["--output-format", "stream-json", "--verbose"]
     else:
         claude_args += ["--output-format", "json"]
     if model:
@@ -940,7 +942,7 @@ def run_case(case, run_number, args, variant, budget_left, run_dir):
     # The real path comes first: on macOS it holds the other one.
     places = [(path, name) for directory, name in ((repo, "<repo>"), (plugin, "<plugin>"), (sandbox, "<sandbox>"))
               for path in (os.path.realpath(directory), directory)]
-    refused = None if result is None else refused_calls(result, messages, spawns, places)
+    answered = result is not None
     result = result or {}
     ctx = {"sandbox": sandbox, "repo": repo, "gh_log": read_jsonl(os.path.join(sandbox, "gh-log.jsonl")),
            "spawns": spawns,
@@ -968,6 +970,9 @@ def run_case(case, run_number, args, variant, budget_left, run_dir):
     usage = result.get("usage") or {}
     transcript = (next(iter(usage_report.session_transcripts(result["session_id"])), None)
                   if result.get("session_id") else None)
+    # A run with `--output-format json` has its tool results in the transcripts only.
+    refused = (refused_calls(result, messages + transcript_messages(transcript), spawns, places)
+               if answered else None)
     planted = [g["passed"] for g in graders if "defect" in g]
     deterministic = [g for g in graders if g["type"] != "llm"]
     judged = [g for g in graders if g["type"] == "llm"]
