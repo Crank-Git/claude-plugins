@@ -1054,7 +1054,7 @@ def test_refused_calls_name_their_source():
         denial("toolu_mode", "Bash", command="cat {cwd}/notes.md /Users/somebody/secret https://example.com/a"),
         denial("toolu_spawn_1", "Agent", description="build issue 1", prompt="x" * 500),
         denial("toolu_hook", "Read", file_path="{cwd}/.issue-flow.json"),
-        denial("toolu_other", "Write", file_path=os.path.expanduser("~/notes.md")),
+        denial("toolu_other", "Write", file_path=os.path.expanduser("~/Application Support/private notes.md")),
         dict(denial("toolu_unchecked", "Bash", command="gh pr merge 7"), auto_mode_unchecked="no_verdict"),
     ]
     stream = [
@@ -1084,25 +1084,67 @@ def test_refused_calls_name_their_source():
     check("refused 5" in result.stdout, f"the summary line gives the number of refused calls, got {result.stdout!r}")
 
 
-def test_a_refused_input_keeps_no_local_path():
-    spec = importlib.util.spec_from_file_location("run_evals_under_test", RUNNER)
-    runner = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(runner)
+def test_a_refused_field_keeps_no_part_of_a_local_path():
+    runner = load_runner()
+    short = lambda tool_input: runner.short_input(tool_input, [("/x/sandbox/repo", "<repo>")])
+    home = os.path.expanduser("~")
+    for field in ("file_path", "notebook_path", "path"):
+        for value in ("/Users/someone/Library/Application Support/private notes.txt",
+                      "/Users/a/My Documents/secret plan.txt", "/tmp/a b", home + "/a b/c", "/opt/a b", "/ a/b",
+                      "~/a b", "~bob/a b", "/x/sandbox/repo/../../../Users/bob/a b"):
+            check(short({field: value}) == "<path>",
+                  f"{field} {value!r} becomes <path> as a whole, got {short({field: value})!r}")
+    for value in ("/Users/bob/My Documents/secret plan.txt", "read ~/My Documents/plan.txt now", "in ~bob/a b",
+                  "in $HOME/a b", "see\n/opt/bob/a b", "file:///opt/bob/a b", "https://example.com/?f=/Users/bob/a b",
+                  "/x/sandbox/repo/a\u2192/Users/bob/a b", "https://example.com/a\u2192/Users/bob/a b", home + "/a b"):
+        for tool_input in ({"url": value}, {"query": value}, {"description": value}, {"pattern": value},
+                           {"skill": value}, {"message": value}, {"todos": [{"content": value}]}):
+            check(short(tool_input) == "<input with a local path>",
+                  f"{tool_input} is hidden as a whole, got {short(tool_input)!r}")
+    for tool_input, expected in (
+            ({"file_path": "docs/a b.md"}, "docs/a b.md"),
+            ({"file_path": "/x/sandbox/repo/My Documents/a b.txt"}, "<repo>/My Documents/a b.txt"),
+            ({"path": "/x/sandbox/repo"}, "<repo>"), ({"path": "/x/sandbox/repo/src/home/a"}, "<repo>/src/home/a"),
+            ({"pattern": "/x/sandbox/repo/src/**/home/*.py"}, "<repo>/src/**/home/*.py"),
+            ({"pattern": "**/*.py"}, "**/*.py"), ({"pattern": "src/{a,b}/*.py"}, "src/{a,b}/*.py"),
+            ({"url": "https://example.com/home/a?x=1&next=/docs/b"}, "https://example.com/home/a?x=1&next=/docs/b"),
+            ({"description": "build and/or test"}, "build and/or test"),
+            ({"message": "see docs/a b.md"}, '{"message": "see docs/a b.md"}')):
+        check(short(tool_input) == expected, f"{tool_input} stays, got {short(tool_input)!r}")
+
+
+def test_a_refused_command_keeps_no_local_path():
+    runner = load_runner()
     short = lambda command: runner.short_input({"command": command}, [("/x/sandbox/repo", "<repo>")])
+    for command in ("cat > a.md <<'EOF'\nsee /Users/bob/My Projects/secret\nEOF",
+                    "ls # see /Users/bob/My Projects/secret", "# /opt/bob/My Projects/secret\nls",
+                    'cat "$(echo "/Users/bob/My Projects/secret")"', 'cat "${X:-"/Users/bob/My Projects/secret"}"',
+                    'cat "`echo "/Users/bob/My Projects/secret"`"', "cat $'/Users/bob/it\\'s My Projects/secret'"):
+        check(short(command) == "<input with a local path>",
+              f"{command!r} is not only shell words and is hidden as a whole, got {short(command)!r}")
+    for command, expected in (("cat 'a\\' '/Users/bob/My Projects/secret'", "cat 'a\\' <path>"),
+                              ('tool --out="/Users/bob/My Projects/secret" b', "tool --out=<path> b"),
+                              ("cat /Users/bob/{a,b}/secret b", "cat <path> b"),
+                              ("ls a >/opt/bob/secret 2>/dev/null", "ls a ><path> 2>/dev/null")):
+        check(short(command) == expected, f"{command!r} loses the whole word, got {short(command)!r}")
     for command in ("cat >/Users/bob/notes.txt", "ls 2>/home/bob/err.log", "echo x>>/Users/bob/.zshrc",
                     "gcc -I/Users/bob/inc a.c", "cat //Users/bob/x", "open file:///Users/bob/x",
                     'cat "/Users/bob/My Projects/secret/x"', "cat '/Users/bob/My Projects/secret/x'",
                     "cat /Users/bob/My\\ Projects/secret/x", 'cat /Users/bob/"My Projects"/secret/x',
                     'cat "/Users/bob/My Projects/secret/x', "echo don't; cat /Users/bob/My\\ Projects/secret",
                     'bash -c "cd /root/secret && ls"', "ls 2>" + os.path.expanduser("~") + "/secret",
-                    "x" * 190 + " >/Users/bob/secret"):
+                    "x" * 190 + " >/Users/bob/secret",
+                    "cat ~bob/secret", 'cat "$HOME/My Projects/secret"', "cc -I/opt/bob/secret a.c",
+                    "cat /Users/bob/a\\ 10.00\u202fsecret.png", "cat /Users/bob/My\\\nProjects/secret",
+                    "printf 'a\\n/opt/bob/My Projects/secret'"):
         text = short(command)
         leaked = [part for part in ("bob", "Projects", "secret", "Users", os.path.expanduser("~"))
                   if part in text]
         check(not leaked and ("<path>" in text or text == "<input with a local path>"),
               f"no part of a local path stays for {command!r}, got {text!r}")
     for command in ("cat src/a.py docs/b.md", "gh api repos/acme/widgets/issues/65/sub_issues",
-                    "curl https://example.com/home/tmp/a", "cat '<repo>/tmp/a' <repo>/home/b",
+                    "curl https://example.com/home/tmp/a", "cat '<repo>/tmp/a' <repo>/home/b <repo>/src/home/c",
+                    "cat <<<repo>/a # note", "ls src/*/a.py 2>/dev/null",
                     'echo "exit $?"; grep -n \'== "\' src/a.py', "echo don't stop"):
         check(short(command) == command, f"{command!r} stays, got {short(command)!r}")
     # The two refused calls of the committed auto-mode records.
@@ -1606,7 +1648,8 @@ for test in (test_fake_gh, test_runner_happy_path, test_runner_failures_and_ceil
              test_permission_mode_default_and_auto, test_refused_calls_name_their_source,
              test_a_run_with_no_result_has_no_refused_calls,
              test_a_default_run_names_a_hook_from_its_transcripts,
-             test_a_refused_input_keeps_no_local_path, test_only_a_message_probe_can_send_a_message,
+             test_a_refused_field_keeps_no_part_of_a_local_path, test_a_refused_command_keeps_no_local_path,
+             test_only_a_message_probe_can_send_a_message,
              test_deploy_cases_reject_near_misses, test_merge_key_builds_a_merge_commit,
              test_a_merge_key_is_complete):
     try:

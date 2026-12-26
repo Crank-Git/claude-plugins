@@ -51,14 +51,22 @@ PERMISSION_MODES = ("bypassPermissions", "auto")
 INPUT_LIMIT = 200
 # The field of a tool input that says what the call does, in the order of preference.
 INPUT_FIELDS = ("command", "file_path", "notebook_path", "path", "url", "query", "description", "pattern", "skill")
-# An absolute or home path, with its escaped spaces and quoted parts. The lookbehind and
-# `(?!//)` leave relative paths and URLs.
-LOCAL_PATH = re.compile(r"""(?<![\w.>/-])(?!//)~?/(?:\\.|"[^"]*"|'[^']*'|[^\s'"`;|&()<>,\\])+""")
-# A quoted string. The last group is empty when the quote does not close.
-QUOTED = re.compile(r"""(?<!\\)(["'])((?:\\.|(?!\1)[^\\])*)(\1?)""", re.DOTALL)
+PATH_FIELDS = ("file_path", "notebook_path", "path")
+# The start of an absolute or home path, also directly after a short option or an escaped newline.
+# The lookbehind leaves relative paths and globs.
+LOCAL_PATH = re.compile(r"""(?:(?<![\w.*?)\]}/-])(?:-\w)?|(?<=\\[nrt]))(?:~[A-Za-z_]|~?/+(?!dev/null\b)[^\s/])""")
 # A path under one of these is local, also where LOCAL_PATH does not see its start.
-LOCAL_ROOTS = ("/Users/", "/home/", "/root/", "/private/", "/var/folders/", "/tmp/", "/Volumes/", "~/")
-WEB_URL = re.compile(r"""https?://[^\s'"`;|&()<>,]+""")
+LOCAL_ROOTS = ("/Users/", "/home/", "/root/", "/private/", "/var/folders/", "/tmp/", "/Volumes/", "~/",
+               "$HOME", "${HOME")
+# A web URL. The group is its query and fragment, which can hold a local path.
+WEB_URL = re.compile(r"https?://\w[\w.~:/@%+=!$*-]*([\w.~:/@%+=!$*?#&\[\]-]*)")
+# A path in the sandbox, up to a `..` that can leave it.
+SANDBOX_PATH = re.compile(r"<(?:repo|plugin|sandbox)>(?:/(?!\.\.)[\w.@+%*?\[\]{}-]+)*/?")
+# One word of a shell command, with its quoted parts and escapes. The group is `name=`.
+SHELL_WORD = re.compile(r"""([\w-]+=)?(?:<(?:repo|plugin|sandbox)>|\\.|"(?:\\.|[^"\\])*"|'[^']*'|[^ \t\n'"\\;|&()<>])+""",
+                        re.DOTALL)
+# A heredoc, a comment, `$'...'` or a substitution: SHELL_WORD does not find the words there.
+NOT_SHELL_WORDS = re.compile(r"""<<|#|`|\$['({]""")
 HIDDEN_INPUT = "<input with a local path>"
 # The host variables a run takes: the system basics, and what `claude -p` reads to authenticate
 # and reach the API (https://code.claude.com/docs/en/env-vars). A run gets no other host variable.
@@ -388,11 +396,12 @@ def transcript_messages(transcript):
     return messages
 
 
-def holds_local_root(text, places):
-    """Whether the text still names a usual local root or the home directory of the run."""
-    text = WEB_URL.sub("", text)
-    for _, placeholder in places:
-        text = text.replace(placeholder + "/", "")
+def holds_local_path(text):
+    """Whether the text names a path outside the sandbox."""
+    text = SANDBOX_PATH.sub("", text)
+    if LOCAL_PATH.search(WEB_URL.sub("", text)):
+        return True
+    text = WEB_URL.sub(r"\1", text)
     home = os.path.expanduser("~").rstrip("/")
     return any(root in text for root in (*LOCAL_ROOTS, home) if root)
 
@@ -403,24 +412,19 @@ def short_input(tool_input, places):
     `places` is [(directory, placeholder)] for the directories of the sandbox.
     """
     tool_input = tool_input if isinstance(tool_input, dict) else {}
-    text = next((str(tool_input[field]) for field in INPUT_FIELDS if tool_input.get(field)),
-                json.dumps(tool_input, sort_keys=True))
+    field = next((name for name in INPUT_FIELDS if tool_input.get(name)), None)
+    text = str(tool_input[field]) if field else json.dumps(tool_input, sort_keys=True)
     for directory, placeholder in places:
         text = text.replace(directory, placeholder)
-    unclosed = []
-
-    def hide(match):
-        quote, body, end = match.groups()
-        if not (LOCAL_PATH.search(body) or holds_local_root(body, places)):
-            return match.group()
-        if not end:
-            unclosed.append(body)
-        return f"{quote}<path>{quote}"
-
-    text = LOCAL_PATH.sub("<path>", QUOTED.sub(hide, text))
-    # An unclosed quote or a root that stayed: the path can continue, so no part is safe.
-    if unclosed or holds_local_root(text, places):
-        return HIDDEN_INPUT
+    if field in PATH_FIELDS and (text.startswith(("/", "~")) or holds_local_path(text)):
+        return "<path>"
+    if holds_local_path(text):
+        # Only in shell words does a space end a path. In other text, no part is safe.
+        # A quote that stays outside the words does not close.
+        if (field != "command" or NOT_SHELL_WORDS.search(text)
+                or re.search("['\"]", SHELL_WORD.sub("", text))):
+            return HIDDEN_INPUT
+        text = SHELL_WORD.sub(lambda word: (word[1] or "") + "<path>" if holds_local_path(word[0]) else word[0], text)
     # The cut comes last, so that it cannot hide a part of a path from the patterns.
     return " ".join(text.split())[:INPUT_LIMIT]
 
