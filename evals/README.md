@@ -538,7 +538,8 @@ can be compared with it. Each directory holds:
 
 A directory can hold one group of cases in place of a whole suite, for example
 `0.21.0/worker-findings/` and `0.21.0/checker-test-changes/`. `evals/baselines/0.21.0/pm/`
-holds all 14 PM cases.
+holds all 14 PM cases. `0.21.0/worker-sonnet-5-6/` holds all 12 worker cases on
+`claude-sonnet-5-6`; `0.21.0/worker/` and `worker-large/` used `claude-sonnet-5-5`.
 
 ### Make a baseline
 
