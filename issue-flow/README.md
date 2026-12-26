@@ -653,7 +653,7 @@ python3 issue-flow/scripts/review_packet.py --base <ref> --head <ref> --unconfir
 | Section | Content |
 |---|---|
 | Read first | Each file with a reason: authentication or permissions, database schema or migration, CI or rule file, a new dependency, and an existing test that the branch deletes, skips or weakens. |
-| Mechanical | Lock files, generated files and renames with no change, as one line for each group. A file is generated when `.gitattributes` gives it `linguist-generated`, or when it has a usual generated path. |
+| Mechanical | Lock files, generated files and renames with no change, as one line for each group. A rename that gains or loses a reason is in Read first. A file is generated when `.gitattributes` gives it `linguist-generated`, or when it has a usual generated path. |
 | Not confirmed | The lines of the `--unconfirmed` file: one line for each criterion, `#<issue>: <criterion>`. |
 | Size | The changed lines without the mechanical files. Above 1,000 lines, a warning. The limit is a choice of the project, not a measured value. |
 

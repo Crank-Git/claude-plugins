@@ -39,7 +39,7 @@ def write(repo, files):
             handle.write(text if isinstance(text, bytes) else text.encode())
 
 
-def packet(before, after, *args, renames=(), head="work"):
+def packet(before, after, *args, renames=(), head="work", subdir=""):
     """Commit `before` on main and `after` on a branch, then run the script; return the result."""
     repo = tempfile.mkdtemp(prefix="review-packet-test-")
     try:
@@ -56,7 +56,7 @@ def packet(before, after, *args, renames=(), head="work"):
         git(repo, "commit", "-q", "--allow-empty", "-m", "after")
         # The script reads the two refs, not the checkout.
         git(repo, "checkout", "-q", "main")
-        return subprocess.run([sys.executable, "-B", SCRIPT, "--repo-path", repo, "--base", "main",
+        return subprocess.run([sys.executable, "-B", SCRIPT, "--repo-path", os.path.join(repo, subdir), "--base", "main",
                                "--head", head, *args], capture_output=True, text=True, env=ENV)
     finally:
         shutil.rmtree(repo, ignore_errors=True)
@@ -156,8 +156,15 @@ def test_renames_and_deletes():
     text = "".join(f"line {i}\n" for i in range(20))
     out = packet({"old.py": text}, {}, renames=[("old.py", "new/name.py")]).stdout
     check("- Renames with no change: 1 file, 0 lines" in section(out, "Mechanical"), f"a pure rename, got {out!r}")
-    out = read_first({"auth/check.py": text}, {}, renames=[("auth/check.py", "util/check.py")])
-    check(out == "None.", f"a rename with no change is mechanical, got {out!r}")
+    out = read_first({"auth/check.py": text}, {}, renames=[("auth/check.py", "auth/verify.py")])
+    check(out == "None.", f"a rename that keeps the reasons is mechanical, got {out!r}")
+    for old, new, word in (
+            (".github/workflows/ci.yml", "old/ci.yml", "CI or rule"),
+            ("auth/check.py", "util/check.py", "authentication"),
+            ("tests/test_a.py", "tests/a.py.bak", "renames a test file so that it is not a test")):
+        out = read_first({old: text}, {}, renames=[(old, new)])
+        check(f"`{new}`" in out and word in out and f"renamed from `{old}`" in out,
+              f"{old} to {new} is named with {word!r}, got {out!r}")
     out = read_first({"auth/check.py": text}, {"util/check.py": text + "x\n"},
                      renames=[("auth/check.py", "util/check.py")])
     check("`util/check.py`" in out and "authentication" in out, f"the old path keeps its reason, got {out!r}")
@@ -170,6 +177,12 @@ def test_binary_and_space_in_a_path():
     check("`auth/key.bin`" in out and "binary" in section(out, "Read first"), f"a binary file is named, got {out!r}")
     check("`my docs/a b.sql` (+1 -0)" in out, f"a path with a space, got {out!r}")
     check("1 binary file has no line count" in section(out, "Size"), f"the size names the binary, got {out!r}")
+
+
+def test_repo_path_in_a_subdirectory():
+    body = "def test_a():\n    assert one()\n"
+    out = read_first({"tests/test_a.py": body}, {"tests/test_a.py": "def test_a():\n    pass\n"}, subdir="tests")
+    check("removes 1 assertion" in out, f"a subdirectory of the repo gives the same reasons, got {out!r}")
 
 
 def test_empty_diff():

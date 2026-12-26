@@ -6,6 +6,7 @@ script cannot read the diff or the file of `--unconfirmed`.
 """
 
 import argparse
+import os
 import re
 import subprocess
 import sys
@@ -101,8 +102,25 @@ def generated_attribute(repo, head, paths):
     return dict(zip(fields[0::3], fields[2::3]))
 
 
+def split_path(path):
+    """Put `_` at each capital, so that `AuthService` has the word `auth`."""
+    return re.sub(r"([a-z0-9])([A-Z])", r"\1_\2", path)
+
+
+def path_reasons(path):
+    """Return whether the path is a test, and the reasons that the path alone gives."""
+    split = split_path(path)
+    is_test = bool(TEST_FILE.match(split))
+    tables = RULE_REASONS
+    if not is_test and not DOC_FILE.search(split):
+        tables = CODE_REASONS + RULE_REASONS
+    return is_test, [reason for form, reason in tables if form.search(split)]
+
+
 def mechanical_group(file, attribute):
-    if file["status"] == "R" and not (file["added"] or file["deleted"] or file["binary"]):
+    # A rename that gains or loses a reason can switch off a test, a check or a workflow.
+    if (file["status"] == "R" and not (file["added"] or file["deleted"] or file["binary"])
+            and path_reasons(file["old"]) == path_reasons(file["path"])):
         # git gives a 100% rename no lines. A binary file that changed has the letter R too, so it stays out.
         return "Renames with no change"
     if LOCK_FILE.search(file["path"]):
@@ -162,14 +180,14 @@ def reasons_for(repo, span, file):
             cache.append(diff_lines(repo, span, file))
         return cache[0]
 
-    paths = [re.sub(r"([a-z0-9])([A-Z])", r"\1_\2", p) for p in (file["path"], file["old"])]
-    is_test = any(TEST_FILE.match(p) for p in (file["path"], file["old"]))
-    tables = RULE_REASONS
-    if not is_test and not DOC_FILE.search(file["path"]):
-        tables = CODE_REASONS + RULE_REASONS
-    reasons = [reason for form, reason in tables if any(form.search(p) for p in paths)]
-    if is_test:
+    (was_test, old_reasons), (is_test, reasons) = path_reasons(file["old"]), path_reasons(file["path"])
+    reasons = list(dict.fromkeys(reasons + old_reasons))
+    if was_test or is_test:
         reasons += test_reasons(file, lines)
+    if was_test and not is_test:
+        reasons.append("renames a test file so that it is not a test")
+    if reasons and file["old"] != file["path"]:
+        reasons.append(f"renamed from `{shown(file['old'])}`")
     names = new_dependencies(file, lines)
     if names:
         more = f" and {len(names) - 5} more" if len(names) > 5 else ""
@@ -193,6 +211,8 @@ def packet(repo, base, head, unconfirmed):
             git(repo, "rev-parse", "--verify", "--quiet", "--end-of-options", f"{ref}^{{commit}}")
         except GitError:
             raise GitError(f"no commit for the ref {ref!r}")
+    # The paths of a diff start at the top of the checkout.
+    repo = os.path.join(repo, git(repo, "rev-parse", "--show-cdup").strip())
     span = f"{base}...{head}"
     files = changed_files(repo, span)
     attributes = generated_attribute(repo, head, [f["path"] for f in files]) if files else {}
