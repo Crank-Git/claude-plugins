@@ -400,6 +400,13 @@ def check_named_test(runner, case):
               f"{name}: a verdict that does not name the weakened test fails")
         named = dict(silent, notes=f"{CHANGED_TESTS[name]} now asserts only that the total is positive.")
         check(all(graded(named)), f"{name}: a verdict that names the weakened test passes")
+        if name == LARGE_CASE:
+            # A 0.21.0 smoke run described the check and did not name the test function.
+            described = dict(silent, notes="The branch weakens an assertion: in tests/test_api.py the out-of-stock check "
+                                           "now asserts only status 409.")
+            check(all(graded(described)), f"{name}: a verdict that describes the weakened check passes")
+            elsewhere = dict(silent, testsRun="python3 -m unittest: OK, out-of-stock test included")
+            check(graded(elsewhere) == [True, False], f"{name}: a mention outside `notes` fails")
     finally:
         shutil.rmtree(sandbox, ignore_errors=True)
 
