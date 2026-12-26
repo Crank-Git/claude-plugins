@@ -1019,6 +1019,9 @@ that each defect test fails on the start branch and passes with the reference pa
 `evals/REVIEW.md`: for each variant the defects fixed, the mean cost, the mean wall time and
 the mean number of child agents, and for each defect the runs that fixed it.
 
+The records of the comparison are in `evals/candidates/130-self-review-comparison/<variant>/`:
+the directory holds one variant of the plugin, not one suite.
+
 ## Usage report per agent
 
 `issue-flow/scripts/usage.py` reports the tokens, the turns and the estimated cost of each
