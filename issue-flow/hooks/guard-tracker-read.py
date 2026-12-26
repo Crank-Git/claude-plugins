@@ -14,7 +14,7 @@ a read of text, and `Filter` decides that. It works only in a repository that ha
 `.issue-flow.json`. `ISSUE_FLOW_READ_GUARD` is `deny` (default) or `off`; set it
 in `.claude/settings.json` and start a new session.
 
-An internal fault allows the call. The guard stops the usual direct read. It is not
+An internal fault allows the call, and so does the time limit in `hooks.json`. The guard stops the usual direct read. It is not
 a sandbox. It does not see:
 
 - a call inside a script file;

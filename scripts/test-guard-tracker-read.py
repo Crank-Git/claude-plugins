@@ -447,9 +447,12 @@ class Hook(unittest.TestCase):
     def test_hooks_json_runs_the_guard_on_bash(self):
         with open(os.path.join(PLUGIN, "hooks", "hooks.json")) as handle:
             entries = json.load(handle)["hooks"]["PreToolUse"]
-        commands = [hook["command"] for entry in entries if entry["matcher"] == "Bash"
-                    for hook in entry["hooks"]]
-        self.assertIn('python3 "${CLAUDE_PLUGIN_ROOT}/hooks/guard-tracker-read.py"', commands)
+        timeouts = {hook["command"]: hook.get("timeout") for entry in entries
+                    if entry["matcher"] == "Bash" for hook in entry["hooks"]}
+        guard = 'python3 "${CLAUDE_PLUGIN_ROOT}/hooks/guard-tracker-read.py"'
+        self.assertIn(guard, timeouts)
+        # A PreToolUse hook that times out does not block the call.
+        self.assertEqual(timeouts[guard], 10)
 
 
 if __name__ == "__main__":
