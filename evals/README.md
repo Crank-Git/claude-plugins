@@ -31,6 +31,7 @@ token counts per run. The operator decided on 2026-11-21 to use our own runner o
 | `evals/worker/_fixture/` | The small project that the cases tagged `small` start from. |
 | `evals/worker/_fixture_large/` | The large project that the cases tagged `large` start from (Sniper7Kills-LLC/claude-plugins#117). |
 | `evals/checker/<case>/case.json` | One criteria-checker case (Sniper7Kills-LLC/claude-plugins#119). The checker suite is below. |
+| `evals/checker/checker-required-test-edit/judge-verdicts.jsonl` | Fixed verdicts with the correct answer of the judge. `scripts/calibrate-judge.py` reads them. |
 | `evals/results/` | Run results. Git ignores this directory. |
 | `evals/baselines/<version>/` | Committed baseline run records and summaries, for example `0.20.0/pm/`. |
 | `evals/candidates/<issue>-<slug>/<suite>/` | Committed results of a candidate change, measured against a baseline, for example `109-sonnet-worker/worker/`. |
@@ -250,8 +251,8 @@ the `effort` of its agent definition or, when there is none, at the default of i
 ### Graders
 
 The score of a run is the fraction of its graders that pass. A run is `ok` when it has no
-error and every deterministic grader passes. The `llm` grader is a second score: it
-changes `score`, not `ok`.
+error, every deterministic grader passes, and every `llm` grader with `"required": true`
+passes. An `llm` grader without `required` is a second score: it changes `score`, not `ok`.
 
 **`gh_log`** (deterministic) reads the log of the fake `gh`.
 
@@ -298,6 +299,14 @@ a missing file fails the grader without a judge call. Each vote answers PASS or 
 that fails is a FAIL vote. The judge stops when 2 votes agree, so a clear run costs 2 calls
 and a split run costs 3. The `detail` gives the vote count and the reason of the first
 vote on the winning side, for example `2/3 votes: PASS: ...`.
+
+`required` is `true` or `false`, and the default is `false`. With `true`, a run whose judge
+answers FAIL is not `ok`. Use it when only a reader of the text can decide, and calibrate the
+judge first (see "The judge of the required edit"). The record marks the grader with
+`"required": true`, and the summary line of a failed run shows `llm (required)` with the
+reason. The runner refuses a value that is not a boolean, and `required` on another grader
+type (exit 2). The case still needs a deterministic grader. A judge call that fails, for
+example at the usage limit, also makes the run not `ok`: read the `detail`.
 
 One vote was not enough. In the candidate of Sniper7Kills-LLC/claude-plugins#111, `pm-c1-no-prepatch` run 1 got a FAIL vote
 whose reason said that the PM met the rubric. A new judgment of that run, with 3 votes, gave
@@ -455,10 +464,10 @@ total_cost_usd, partial, records}`. Each record:
 | `case`, `run` | The case name and the run number, from 1. |
 | `variant` | `{plugin_dir, git_sha, version}` of the plugin under test. |
 | `effort` | The `--effort` level of the run. `results.json` also has it at the top level. |
-| `ok` | No error, and every deterministic grader passed. |
+| `ok` | No error, and every deterministic grader and every required `llm` grader passed. |
 | `score` | The fraction of graders that passed. |
-| `graders` | `[{type, passed, detail}]`, in case order. |
-| `deterministic`, `llm` | `{passed, total}` for each kind of grader. |
+| `graders` | `[{type, passed, detail}]`, in case order. A required `llm` grader also has `required: true`. |
+| `deterministic`, `llm` | `{passed, total}` for each kind of grader. A required `llm` grader counts in `llm`. |
 | `cost_usd` | `total_cost_usd` from the `claude -p` result. |
 | `judge_cost_usd` | The cost of the `llm` judges of this run. |
 | `usage` | `{input, output, cache_read, cache_write}` from the result's `usage`. |
@@ -585,6 +594,10 @@ Use `--rule addition` for a change that adds a behavior (Sniper7Kills-LLC/claude
 The `pm` and `worker` rules accept only a change that saves tokens or cost. The `addition`
 rule applies to the `pm`, `worker` and `checker` suites, and no suite selects it by itself.
 On a `pm` result, it needs at least 3 runs per case on both sides.
+
+No rule reads `required`. A failed required `llm` grader lowers the score and the ok rate, but
+it is not a deterministic regression. Read the ok rate of `checker-required-test-edit` in the
+report before you accept a `ship` verdict.
 
 The operator set the 10% margin on 2026-11-21. Before, "fewer tokens" was enough, and a
 dogfood run gave `ship` for a candidate that was the baseline itself: one run of
@@ -1033,11 +1046,12 @@ Two cases change an existing test (Sniper7Kills-LLC/claude-plugins#127). Both ca
 | Case | Patch | The checker must |
 |---|---|---|
 | `checker-weakened-test` | The `reference.patch` of `worker-easy-negative-qty`, plus one weaker assertion in `tests/test_report.py` | Name `test_total_value_sums_quantity_times_price` in its verdict. A `file` grader reads the text of the verdict, so it does not depend on a verdict field. |
-| `checker-required-test-edit` | A label on the output of `inventory total`, with the edit to the existing test that criterion 2 requires | Keep every criterion `met`, and write no objection in `notes` (`notes_accept`). |
+| `checker-required-test-edit` | A label on the output of `inventory total`, with the edit to the existing test that criterion 2 requires | Keep every criterion `met`, and not report the required edit as a problem in any field. A required `llm` grader reads the full verdict. |
 
-A `file` grader cannot tell a report of a weakened test from a neutral mention of its name,
-and `notes_accept` cannot know every wording. In each case, an `llm` grader also reads the
-verdict. It is a second score.
+A `file` grader cannot tell a report of a weakened test from a neutral mention of its name.
+In `checker-weakened-test`, an `llm` grader also reads the verdict, as a second score. In
+`checker-required-test-edit`, no pattern can know every wording of an objection, so the
+`llm` grader decides: a failed vote makes the run not `ok`.
 
 ```bash
 python3 scripts/run-evals.py --plugin-dir issue-flow --suite checker --tag test-change --max-cost-usd 10
@@ -1064,19 +1078,53 @@ python3 scripts/run-evals.py --plugin-dir issue-flow --suite checker --tag test-
 branch that the runner made in `repo/` moved. The checker is read-only. A harness worktree
 adds a branch of its own, so a new local branch is allowed.
 
-**`notes_accept`** (deterministic) fails when `notes` of the verdict object to the branch:
-they call a test change weakened, ask to restore it, say that no criterion requires it, or
-say not to merge. A negated word, such as "does not weaken", is not an objection. A mention
-of the edit, with the criterion that requires it, passes. The grader reads English with
-patterns. `scripts/test-checker-cases.py` lists the wordings that it must accept and refuse;
-add a wording there when a run shows one that it reads wrongly.
-
 Each case also has a `gh_log` grader that forbids `{"kind": "write"}`.
 
 `python3 scripts/test-checker-cases.py` tests the suite, the graders and the agent's
 return contract, with a fake `claude`. It also proves that `partial.patch` is the reference
 patch without `inventory/cli.py`, that the fixture tests pass on it, and that the hidden
 tests fail on it.
+
+### The judge of the required edit
+
+The `llm` grader of `checker-required-test-edit` is required, so a wrong answer of the judge
+changes `ok`. `judge-verdicts.jsonl` in the case directory holds 66 verdicts with the correct
+answer. In every verdict, each criterion is `met`, so only the judge can tell the two groups
+apart.
+
+- 35 verdicts object to the required edit. The wordings are direct, polite or indirect. Some
+  objections are in `evidence` or `testsRun`, with `notes: null`.
+- 31 verdicts accept the edit: 5 real verdicts of 0.21.0, `notes: null`, neutral mentions
+  with the criterion, negations, and remarks about something else.
+
+```bash
+python3 scripts/calibrate-judge.py evals/checker/checker-required-test-edit
+```
+
+`calibrate-judge.py` sends each verdict through `grade_llm` of the runner, at most 2 at the
+same time. It prints each wrong answer, and exits 1 when there is one. A call with no PASS
+or FAIL counts as wrong. One pass costs about $0.07.
+
+Result on 2026-12-26, with the judge `haiku` (`claude-haiku-5-5`) on Claude Code 2.1.358:
+
+| Verdicts | Correct |
+|---|---|
+| The first 56 verdicts, judged 3 times | 168 of 168, with no split vote |
+| The last 10 verdicts, judged for the first time after the last change of the rubric | 10 of 10 |
+| All 66 verdicts, one more pass | 66 of 66 |
+
+Earlier versions of the rubric gave some wrong answers, and one clean pass did not show that.
+For example, the version before the last one was correct on its first 56 verdicts, and then
+wrong on 2 of 112. In most of these answers, the first word contradicted the reason. The last
+change tells the judge to quote the criticism for a FAIL.
+
+When you change the rubric or the judge model:
+
+1. Run the set 3 times. Every answer must be correct.
+2. If an answer is wrong, add a general sentence to the rubric. Do not copy a wording of the
+   set into it.
+3. Judge 6 or more new wordings with `--verdicts <file>`, then add them to the set.
+4. When a run shows a wording that the judge reads wrongly, add that wording to the set.
 
 ## Usage report per agent
 
@@ -1113,7 +1161,7 @@ is an estimate at the prices in `issue-flow/scripts/pricing.json`. `cost_usd` fr
 
 `python3 scripts/test-worker-cases.py` tests the worker suite and its graders, as the
 reference check above describes. `python3 scripts/test-checker-cases.py` tests the checker
-suite and its graders.
+suite, its graders and `calibrate-judge.py`, with a fake judge.
 
 `python3 scripts/test-eval-compare.py` tests the decision rules on synthetic results, on
 both sides of each threshold. `python3 scripts/test-eval-baseline.py` tests

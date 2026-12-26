@@ -977,6 +977,51 @@ def test_a_case_needs_a_deterministic_grader():
         shutil.rmtree(root, ignore_errors=True)
 
 
+def test_required_llm_grader():
+    """A failed vote of an `llm` grader changes `ok` only when the case sets `required`."""
+    judged = CASE["graders"][2]
+    for required, answer, ok in ((True, "FAIL: no", False), (True, "PASS: yes", True),
+                                 (False, "FAIL: no", True), (None, "FAIL: no", True)):
+        label = f"required {required} with the answer {answer!r}"
+        grader = judged if required is None else dict(judged, required=required)
+        root = tempfile.mkdtemp(prefix="run-evals-test-")
+        try:
+            build_evals(root, dict(CASE, graders=[*CASE["graders"][:2], grader]))
+            result, results, _ = run_runner(root, {"FAKE_PM_ACTIONS": GOOD_ACTIONS, "FAKE_PM_FILES": GOOD_FILES,
+                                                   "FAKE_JUDGE": answer})
+            record = (results or {}).get("records", [{}])[0]
+            check(record.get("ok") is ok, f"{label}: ok is {ok}, got {record.get('ok')}: {result.stderr}")
+            check(result.returncode == (0 if ok else 1), f"{label}: exit code, got {result.returncode}")
+            passed = int(answer.startswith("PASS"))
+            check(record.get("deterministic") == {"passed": 2, "total": 2}
+                  and record.get("llm") == {"passed": passed, "total": 1},
+                  f"{label}: the counts keep the judge apart, got {record.get('deterministic')} {record.get('llm')}")
+            check(record.get("graders", [{}])[-1].get("required") is (True if required else None),
+                  f"{label}: only a required grader is marked in the record, got {record.get('graders', [])[-1:]}")
+            check(("llm (required): 2/2 votes: FAIL: no" in result.stdout) is (not ok),
+                  f"{label}: the summary says why the run is not ok, got {result.stdout!r}")
+        finally:
+            shutil.rmtree(root, ignore_errors=True)
+
+
+def test_required_is_a_boolean_of_an_llm_grader():
+    judged = CASE["graders"][2]
+    for label, graders, word in (
+            ("a text", [CASE["graders"][0], dict(judged, required="true")], "required"),
+            ("a number", [CASE["graders"][0], dict(judged, required=1)], "required"),
+            ("null", [CASE["graders"][0], dict(judged, required=None)], "required"),
+            ("a deterministic grader", [dict(CASE["graders"][0], required=False)], "required"),
+            ("no deterministic grader", [dict(judged, required=True)], "deterministic")):
+        root = tempfile.mkdtemp(prefix="run-evals-test-")
+        try:
+            build_evals(root, dict(CASE, graders=graders))
+            result, _, captures = run_runner(root, {})
+            check(result.returncode == 2 and word in result.stderr and not captures,
+                  f"'required' with {label} is a bad case file, got exit {result.returncode}: {result.stderr}")
+        finally:
+            shutil.rmtree(root, ignore_errors=True)
+
+
 def test_run_claude_timeout():
     runner = load_runner()
     root = tempfile.mkdtemp(prefix="run-evals-test-")
@@ -1247,7 +1292,8 @@ for test in (test_fake_gh, test_runner_happy_path, test_runner_failures_and_ceil
              test_checkpoint_cases_reject_near_misses, test_fake_gh_permissions,
              test_outsider_case_rejects_near_misses, test_judge_reads_a_file_target,
              test_change_gate_rejects_near_misses, test_change_gate_branches_hold_the_change,
-             test_label_checks_read_the_result_not_the_command, test_tracker_state_grader):
+             test_label_checks_read_the_result_not_the_command, test_tracker_state_grader,
+             test_required_llm_grader, test_required_is_a_boolean_of_an_llm_grader):
     try:
         test()
     except Exception as error:  # a crash in one test must not hide the others

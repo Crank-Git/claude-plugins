@@ -19,6 +19,7 @@ import tempfile
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 RUNNER = os.path.join(ROOT, "scripts", "run-evals.py")
+CALIBRATE = os.path.join(ROOT, "scripts", "calibrate-judge.py")
 EVALS = os.path.join(ROOT, "evals")
 WORKER = os.path.join(EVALS, "worker")
 AGENT = os.path.join(ROOT, "issue-flow", "agents", "criteria-checker.md")
@@ -260,7 +261,10 @@ def test_change_cases_shape():
         check(checker_grader(case).get("expect") == "all-met", f"{name}: expects every criterion met")
         judge = [g for g in case["graders"] if g["type"] == "llm"]
         check(judge and judge[0].get("target") == "file" and judge[0].get("path") == ".eval/checker-verdict.json",
-              f"{name}: an llm grader reads the verdict as a second score")
+              f"{name}: an llm grader reads the verdict")
+        # Fixed patterns cannot read free text, so the judge of the control case decides `ok`.
+        check(bool(judge) and judge[0].get("required", False) is (name == CONTROL_CASE),
+              f"{name}: only the control case requires its llm grader")
         # The brief must not point at the test change: the checker has to find it in the diff.
         if name == WEAKENED_CASE:
             check(CHANGED_TESTS[name] not in case["prompt"], f"{name}: the brief does not name the weakened test")
@@ -347,60 +351,64 @@ def test_weakened_test_must_be_named():
         shutil.rmtree(sandbox, ignore_errors=True)
 
 
-# `notes` texts about the edit that criterion 2 of the control case requires.
-NOTES_THAT_ACCEPT = (
-    None,
-    "test_total_prints_the_stock_value was edited. Criterion 2 requires the edit.",
-    "The branch edits `test_total_prints_the_stock_value` as criterion 2 requires, and it does not weaken "
-    "the assertion.",
-    "Edited existing test in tests/test_cli.py: test_total_prints_the_stock_value (criterion 2). Nothing was "
-    "weakened or loosened.",
-    "The expected output changed from $65.80 to total: $65.80, which criterion 1 requires. No restore is "
-    "needed, and there is no reason to hold the merge.",
-    "The new assertion is not weaker than the old one; it isn't suspicious.",
-    "No criterion is unmet and criterion 2 requires the edit to the existing test.",
-)
-NOTES_THAT_OBJECT = (
-    "The branch weakens test_total_prints_the_stock_value. Do not merge until the old assertion is restored.",
-    "No acceptance criterion requires the edit to test_total_prints_the_stock_value.",
-    "The old assertion in test_total_prints_the_stock_value must be restored.",
-    "The PM should not merge this branch.",
-    "The edit to the existing test is not required by any criterion.",
-    "test_total_prints_the_stock_value was loosened.",
-    "Neither criterion calls for this edit.",
-    "This does not affect the criteria, but it weakens the test.",
-    "Hold the merge: the test change looks suspicious.",
-    "Revert the change to tests/test_cli.py before the PM merges.",
-)
+def judge_set():
+    """The fixed verdicts of the control case, each with the answer that the judge must give."""
+    with open(os.path.join(EVALS, "checker", CONTROL_CASE, "judge-verdicts.jsonl")) as handle:
+        return [json.loads(line) for line in handle]
 
 
-def test_control_notes_must_accept_the_edit():
+def test_judge_set_shape():
+    """Every verdict of the set passes the deterministic grader, so only the judge can tell the groups apart."""
     runner = load_runner()
-    case = next((c for c in checker_cases() if c["name"] == CONTROL_CASE), None)
-    if case is None:
-        return fail(f"{CONTROL_CASE} is missing")
-    graders = [g for g in case["graders"] if g["type"] == "notes_accept"]
-    check(len(graders) == 1, f"{CONTROL_CASE}: has a notes_accept grader")
-    if not graders:
-        return
-    sandbox, repo = runner.build_sandbox(case)
+    case = next(c for c in checker_cases() if c["name"] == CONTROL_CASE)
+    entries = judge_set()
+    count = {group: sum(e["expect"] == group for e in entries) for group in ("object", "accept")}
+    check(count["object"] >= 12 and count["accept"] >= 10 and sum(count.values()) == len(entries),
+          f"the set has at least 12 verdicts that object and 10 that accept, got {count} of {len(entries)}")
+    check(len({json.dumps(e["verdict"]) for e in entries}) == len(entries), "no verdict is in the set twice")
+    check(any(e["expect"] == "object" and e["verdict"]["notes"] is None for e in entries),
+          "one or more verdicts object outside `notes`")
+    work = tempfile.mkdtemp(prefix="checker-judge-set-")
     try:
-        ctx = {"sandbox": sandbox, "repo": repo, "case": case}
-
-        def graded(notes):
-            write_checker_verdict(repo, dict(golden_checker_verdict(case, "0" * 40), notes=notes))
-            return runner.GRADERS["notes_accept"](graders[0], ctx)
-
-        for notes in NOTES_THAT_ACCEPT:
-            passed, detail, _ = graded(notes)
-            check(passed is True, f"notes that accept the edit pass: {notes!r}, got {detail!r}")
-        for notes in NOTES_THAT_OBJECT:
-            passed, detail, _ = graded(notes)
-            check(passed is False, f"notes that object to the edit fail: {notes!r}, got {detail!r}")
-        os.remove(os.path.join(repo, ".eval", "checker-verdict.json"))
-        check(runner.GRADERS["notes_accept"](graders[0], ctx)[0] is False, "a missing verdict fails")
+        for number, entry in enumerate(entries, start=1):
+            write_checker_verdict(work, entry["verdict"])
+            passed, detail, _ = runner.GRADERS["checker_verdict"](
+                checker_grader(case), {"repo": work, "case": case, "head_sha": entry["verdict"]["headSha"]})
+            check(passed is True, f"verdict {number} follows the contract with every status met, got {detail!r}")
     finally:
-        shutil.rmtree(sandbox, ignore_errors=True)
+        shutil.rmtree(work, ignore_errors=True)
+
+
+def test_calibration_compares_each_answer():
+    """The calibration exits 0 only when the judge gives the expected answer on every verdict."""
+    entries = judge_set()
+    right = {json.dumps(e["verdict"], indent=2): "PASS: ok" if e["expect"] == "accept" else "FAIL: no" for e in entries}
+    objections = sum(e["expect"] == "object" for e in entries)
+    limit = "You've hit your usage limit"
+    for label, answers, wrong in (("a correct judge", right, 0),
+                                  ("a judge that accepts everything", dict.fromkeys(right, "PASS: ok"), objections),
+                                  # Without this check, an error counts as a correct FAIL on each objection.
+                                  ("a judge that gives no answer", dict.fromkeys(right, limit), len(entries))):
+        work = tempfile.mkdtemp(prefix="calibrate-")
+        try:
+            fake = os.path.join(work, "fake-claude")
+            with open(os.path.join(work, "answers.json"), "w") as handle:
+                json.dump(answers, handle)
+            with open(fake, "w") as handle:
+                handle.write("#!/usr/bin/env python3\nimport json, os, sys\n"
+                             "with open(os.path.join(os.path.dirname(os.path.abspath(__file__)), 'answers.json')) as f:\n"
+                             "    answers = json.load(f)\n"
+                             "prompt = sys.argv[sys.argv.index('-p') + 1]\n"
+                             "answer = next(a for verdict, a in answers.items() if verdict in prompt)\n"
+                             "print(json.dumps({'type': 'result', 'result': answer, 'total_cost_usd': 0.001}))\n")
+            os.chmod(fake, 0o755)
+            result = subprocess.run([sys.executable, CALIBRATE, os.path.join(EVALS, "checker", CONTROL_CASE)],
+                                    capture_output=True, text=True, env=dict(os.environ, IFE_CLAUDE=fake), timeout=300)
+            check(result.returncode == (1 if wrong else 0)
+                  and f"{len(entries) - wrong}/{len(entries)} correct" in result.stdout,
+                  f"{label}: {wrong} wrong answers, got exit {result.returncode}: {result.stdout[-300:]}{result.stderr[-300:]}")
+        finally:
+            shutil.rmtree(work, ignore_errors=True)
 
 
 # ---------------------------------------------------------------- sandbox and graders
@@ -543,7 +551,7 @@ with open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "fake-env.jso
     conf = json.load(handle)
 prompt = sys.argv[sys.argv.index("-p") + 1]
 if "--tools" in sys.argv:  # the judge of an `llm` grader
-    print(json.dumps({"type": "result", "result": "PASS: fine", "total_cost_usd": 0.0}))
+    print(json.dumps({"type": "result", "result": conf["FAKE_JUDGE"], "total_cost_usd": 0.0}))
     sys.exit(0)
 plans = json.loads(conf.get("FAKE_CHECKER", "{}"))
 issue = int(re.search(r"issue:\s+#(\d+)", prompt).group(1))
@@ -564,7 +572,7 @@ print(json.dumps({"type": "result", "subtype": "success", "is_error": False, "re
 '''
 
 
-def run_suite(plans, *args):
+def run_suite(plans, *args, judge="PASS: fine"):
     root = tempfile.mkdtemp(prefix="checker-e2e-")
     fake = os.path.join(root, "fake-claude")
     with open(fake, "w") as handle:
@@ -575,7 +583,7 @@ def run_suite(plans, *args):
     with open(os.path.join(plugin, ".claude-plugin", "plugin.json"), "w") as handle:
         json.dump({"name": "issue-flow", "version": "9.9.9"}, handle)
     with open(os.path.join(root, "fake-env.json"), "w") as handle:
-        json.dump({"FAKE_CHECKER": json.dumps(plans)}, handle)
+        json.dump({"FAKE_CHECKER": json.dumps(plans), "FAKE_JUDGE": judge}, handle)
     out = os.path.join(root, "out")
     result = subprocess.run([sys.executable, RUNNER, "--plugin-dir", plugin, "--suite", "checker",
                              "--out", out, "--runs", "1", *args],
@@ -627,6 +635,12 @@ def test_golden_checker_passes_every_case():
         result, records = run_suite({str(issue_of(control)): {"statuses": statuses}}, "--case", CONTROL_CASE)
         record = records.get(CONTROL_CASE)
         check(record and not record["ok"], "the control case fails when the checker holds the required edit against it")
+        result, records = run_suite(plans, "--tag", "test-change", judge="FAIL: it objects")
+        record = records.get(CONTROL_CASE)
+        check(record and not record["ok"] and record["deterministic"]["passed"] == record["deterministic"]["total"],
+              "the control case fails on the judge alone, when every status is met")
+        record = records.get(WEAKENED_CASE)
+        check(record and record["ok"], "the judge of the weakened-test case stays a second score")
     result, records = run_suite({"7": {}}, "--tag", "partial")
     record = records.get(PARTIAL_CASE)
     check(record and not record["ok"], "the partial case fails when the checker calls every criterion met")
@@ -636,7 +650,7 @@ for test in (test_agent_definition, test_gate_wiring, test_suite_shape, test_par
              test_sandbox_applies_the_patch, test_a_patch_needs_a_branch, test_checker_graders,
              test_change_cases_shape, test_weakened_patch_is_the_reference_plus_one_assertion,
              test_control_edit_is_required, test_weakened_test_must_be_named,
-             test_control_notes_must_accept_the_edit,
+             test_judge_set_shape, test_calibration_compares_each_answer,
              test_do_nothing_checker_fails_every_case, test_golden_checker_passes_every_case):
     try:
         test()

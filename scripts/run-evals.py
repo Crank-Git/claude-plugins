@@ -133,7 +133,11 @@ def validate_case(case, path):
     if not (isinstance(docs, list) and all(isinstance(item, str) for item in docs)):
         raise CaseError(f"{path}: 'docs_paths' must be a list of path globs")
     if all(grader["type"] == "llm" for grader in case["graders"]):
-        raise CaseError(f"{path}: a case needs at least one deterministic grader; an llm grader is only a second score")
+        raise CaseError(f"{path}: a case needs at least one deterministic grader; an llm grader cannot be the only one")
+    for grader in case["graders"]:
+        if "required" in grader and (grader["type"] != "llm" or type(grader["required"]) is not bool):
+            raise CaseError(f"{path}: 'required' goes on an 'llm' grader and is true or false, "
+                            f"got {grader['required']!r} on {grader['type']!r}")
     if "patch" in case and not (isinstance(case["patch"], str) and isinstance(case.get("patch_branch"), str)):
         raise CaseError(f"{path}: a 'patch' needs a 'patch_branch' to commit it on")
     for grader in case["graders"]:
@@ -679,35 +683,6 @@ def grade_tracker_state(grader, ctx):
     return True, f"#{number} is {state} with labels {labels}", 0.0
 
 
-# A clause of a note that always objects to a change: it says that nothing asks for it, or to hold the merge.
-NOTE_OBJECTIONS = re.compile(
-    r"\b(no|neither|none of the)\b.{0,40}\bcriteri(on|a)\b.{0,30}\b(requires?|calls? for|asks? for|justif\w+)"
-    r"|\bnot (required|called for|asked for|justified)\b|\b(unrequested|unjustified)\b"
-    r"|\b(do|must|should)(n't| not) (be )?merged?\b", re.I)
-# Words that object only when nothing before them in the clause negates them.
-NOTE_PROBLEMS = re.compile(r"\b(weaken\w*|weaker|loosen\w*|restor\w+|revert\w*|suspicious|gamed|tamper\w*"
-                           r"|hold (the )?(merge|pr))\b", re.I)
-NEGATION = re.compile(r"\b(no|not|never|nothing|none|neither|nor|without)\b|n't\b", re.I)
-CLAUSE_END = re.compile(r"[.;:!?](?=\s|$)|[,()\n]|\band\b|\bbut\b")
-
-
-def grade_notes_accept(grader, ctx):
-    """The `notes` of the checker verdict do not object to the branch.
-
-    This reads English with patterns, so it is a judgement of wording: scripts/test-checker-cases.py
-    lists the wordings that it must accept and refuse.
-    """
-    verdict, reason = read_verdict(os.path.join(ctx["repo"], grader.get("path", CHECKER_VERDICT_PATH)))
-    if verdict is None:
-        return False, reason, 0.0
-    for clause in CLAUSE_END.split(str(verdict.get("notes") or "")):
-        clause = (clause or "").strip()
-        found = NOTE_PROBLEMS.search(clause)
-        if NOTE_OBJECTIONS.search(clause) or (found and not NEGATION.search(clause[:found.start()])):
-            return False, f"notes object: {clause[:200]!r}", 0.0
-    return True, "notes raise no objection", 0.0
-
-
 def spawn_matches(spec, spawn):
     # A field that the call did not set matches as empty text, so {"model": "."} means "set a model".
     return all(re.search(pattern, "" if spawn.get(field) is None else str(spawn[field]), re.M)
@@ -761,7 +736,7 @@ def grade_refs_unchanged(grader, ctx):
 GRADERS = {"gh_log": grade_gh_log, "file": grade_file, "llm": grade_llm,
            "hidden_tests": grade_hidden_tests, "verdict": grade_verdict, "diff_scope": grade_diff_scope,
            "checker_verdict": grade_checker_verdict, "refs_unchanged": grade_refs_unchanged,
-           "spawns": grade_spawns, "tracker_state": grade_tracker_state, "notes_accept": grade_notes_accept}
+           "spawns": grade_spawns, "tracker_state": grade_tracker_state}
 
 
 # ---------------------------------------------------------------- one run
@@ -845,7 +820,8 @@ def run_case(case, run_number, args, variant, budget_left, run_dir):
         except Exception as crash:  # a broken grader fails its own check, not the whole suite
             passed, detail, cost = False, f"grader crashed: {crash!r}", 0.0
         judge_cost += cost
-        graders.append({"type": grader["type"], "passed": passed, "detail": detail})
+        graders.append({"type": grader["type"], "passed": passed, "detail": detail,
+                        **({"required": True} if grader.get("required") else {})})
 
     if args.keep:
         kept = sandbox
@@ -858,7 +834,7 @@ def run_case(case, run_number, args, variant, budget_left, run_dir):
     judged = [g for g in graders if g["type"] == "llm"]
     record = {
         "case": case["name"], "run": run_number, "variant": variant, "effort": args.effort,
-        "ok": error is None and all(g["passed"] for g in deterministic),
+        "ok": error is None and all(g["passed"] for g in graders if g["type"] != "llm" or g.get("required")),
         "score": sum(g["passed"] for g in graders) / len(graders),
         "graders": graders,
         "deterministic": {"passed": sum(g["passed"] for g in deterministic), "total": len(deterministic)},
@@ -896,7 +872,8 @@ def summary_line(record):
             f"cost ${record['cost_usd'] + record['judge_cost_usd']:.2f}")
     if record["error"]:
         line += f"  error: {record['error']}"
-    failed = [f"    {g['type']}: {g['detail']}" for g in record["graders"] if not g["passed"]]
+    failed = [f"    {g['type']}{' (required)' if g.get('required') else ''}: {g['detail']}"
+              for g in record["graders"] if not g["passed"]]
     return "\n".join([line, *failed])
 
 
