@@ -495,6 +495,10 @@ can be compared with it. Each directory holds:
 
 `evals/BASELINE.md` gives the numbers of the current baseline, for both suites.
 
+A directory can hold one group of cases in place of a whole suite, for example
+`0.21.0/worker-findings/` and `0.21.0/checker-test-changes/`. `evals/baselines/0.21.0/pm/`
+holds all 14 PM cases.
+
 ### Make a baseline
 
 Run `scripts/eval-baseline.py` on the machine of the eval run. It needs the transcripts in

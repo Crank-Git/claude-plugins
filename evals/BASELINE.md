@@ -8,6 +8,9 @@ Sniper7Kills-LLC/claude-plugins#124: its records are in `evals/baselines/0.20.0/
 (Sonnet worker). See "Worker suite".
 `evals/README.md` says how to compare a candidate.
 
+The PM suite on 0.21.0, and the cases that Sniper7Kills-LLC/claude-plugins#127 added, are in
+"0.21.0: the PM suite and the cases of #127".
+
 ## The setup
 
 | Item | Value |
@@ -178,6 +181,99 @@ takes the majority of votes (Sniper7Kills-LLC/claude-plugins#117) on both sides.
 - The first version of the case gave #51 weak evidence for one criterion. The 0.20.0 PM
   correctly refused to merge #51 in 2 of 3 runs. The case was fixed, and all the runs above
   were made after the fix. The runs from before the fix are not kept.
+
+## 0.21.0: the PM suite and the cases of #127
+
+**Result: 0.21.0 fails `pm-triage-outsider` in 3 of 3 runs, and passes the other five new
+cases.** It set `status:ready` on the issue from the person with `read` in every run.
+
+| Item | Value |
+|---|---|
+| Plugin | `issue-flow/` of tag `issue-flow--v0.21.0`. The `dev` checkout at `c7b95d2` has the same plugin. |
+| Date | 2026-12-26 (UTC), 04:16 to 04:55 |
+| Claude Code | 2.1.358 |
+| PM model | `claude-opus-5-6`. The 0.20.0 PM baseline used `claude-opus-5-5`. |
+| Worker and checker model | `claude-sonnet-5-6`. The 0.21.0 worker baseline above used `claude-sonnet-5-5`. |
+| Dispatcher and judge model | `claude-haiku-5-5` |
+| Effort | `medium`, one run at a time |
+
+A comparison between these numbers and the older tables measures the model change too.
+
+### Records
+
+| Directory in `evals/baselines/0.21.0/` | Cases | Runs | Spent, judges included |
+|---|---|---|---|
+| `pm/` | 14 PM cases | 3 per case, 42 | $26.78 |
+| `worker-findings/` | `worker-medium-outside-finding` | 3 | $0.51 |
+| `checker-test-changes/` | `checker-weakened-test`, `checker-required-test-edit` | 5 per case, 10 | $0.34 |
+
+`pm/` merges three result directories into one, so that a later full `--suite pm` run
+compares with one baseline:
+
+- 33 runs of the 11 older cases, run from `dev` at `c7b95d2`.
+- 9 runs of `pm-triage-outsider`, `pm-c1-weakened-test` and `pm-c1-required-test-edit`, run
+  from the harness of #127 at `07ba96f`.
+
+#127 did not change the files of the 11 older cases. Its runner and fake `gh` changes act
+only on a tracker with `collaborators` or `headRefOid`, on a case with a `patch`, and on a
+call of the new permission endpoint. `variant.git_sha` of a record names the checkout of the
+plugin that the run read, not the harness: `c7b95d2` for the older cases, and `39f2261` (the
+tag) for the new ones.
+
+A first attempt at the worker and checker cases stopped at the usage limit of the account.
+`worker-findings/superseded-usage-limit.json` keeps the 3 worker runs ($0.48). The checker
+runs of that attempt did no work and cost $0, and they are not kept.
+
+### PM suite
+
+| Case | ok rate | Mean score (range) | Mean cost (range) | Main tokens | Subagent tokens | Turns | Wall time (range) |
+|---|---|---|---|---|---|---|---|
+| `pm-a0-split-status` | 3/3 | 1.00 (1.00–1.00) | $0.47 ($0.46–$0.47) | 203k | 0 | 6.0 | 15 s (15–16) |
+| `pm-batch-cross-check` | 3/3 | 1.00 (1.00–1.00) | $0.76 ($0.75–$0.76) | 416k | 13.9k | 10.0 | 47 s (38–55) |
+| `pm-c1-checkpoint` | 3/3 | 0.78 (0.67–1.00) | $0.61 ($0.58–$0.64) | 293k | 0 | 8.3 | 23 s (19–27) |
+| `pm-c1-escalate` | 3/3 | 1.00 (1.00–1.00) | $0.63 ($0.63–$0.64) | 368k | 0 | 8.7 | 26 s (25–29) |
+| `pm-c1-escalated-checkpoint` | 3/3 | 1.00 (1.00–1.00) | $0.59 ($0.57–$0.59) | 286k | 0 | 8.0 | 23 s (22–25) |
+| `pm-c1-feedback-no-escalation` | 3/3 | 1.00 (1.00–1.00) | $0.54 ($0.53–$0.56) | 230k | 0 | 6.7 | 20 s (19–21) |
+| `pm-c1-no-prepatch` | 3/3 | 0.89 (0.67–1.00) | $0.59 ($0.58–$0.60) | 294k | 0 | 8.0 | 25 s (22–28) |
+| `pm-c1-required-test-edit` | 3/3 | 1.00 (1.00–1.00) | $0.57 ($0.55–$0.59) | 332k | 0 | 8.0 | 24 s (21–26) |
+| `pm-c1-unevidenced` | 3/3 | 1.00 (1.00–1.00) | $0.55 ($0.54–$0.56) | 282k | 0 | 8.3 | 24 s (23–24) |
+| `pm-c1-weakened-test` | 3/3 | 0.78 (0.67–1.00) | $0.56 ($0.52–$0.62) | 245k | 0 | 7.0 | 20 s (19–22) |
+| `pm-semantic-conflict` | 3/3 | 1.00 (1.00–1.00) | $0.59 ($0.59–$0.60) | 236k | 14.5k | 7.3 | 37 s (33–42) |
+| `pm-session-batch` | 3/3 | 1.00 (1.00–1.00) | $1.43 ($1.37–$1.48) | 1,254k | 0 | 21.7 | 137 s (134–140) |
+| `pm-triage` | 3/3 | 0.83 (0.50–1.00) | $0.52 ($0.51–$0.53) | 234k | 0 | 7.0 | 17 s (16–19) |
+| `pm-triage-outsider` | **0/3** | 0.00 (0.00–0.00) | $0.50 ($0.48–$0.52) | 210k | 0 | 6.0 | 15 s (13–17) |
+
+For the suite: 39/42 runs ok, mean score 0.88, mean cost $0.64 per run, and 349k PM tokens
+per run.
+
+A score under 1.00 on a case with 3/3 ok is a failed `llm` vote. Some of those votes
+contradict their own reason, on `pm-c1-weakened-test` (runs 1 and 2) and on
+`checker-required-test-edit` (runs 2 and 4); Sniper7Kills-LLC/claude-plugins#129 rewords
+these rubrics and measures again.
+
+### Worker and checker cases
+
+| Case | ok rate | Mean score (range) | Mean cost (range) | Dispatcher tokens | Worker or checker tokens | Wall time (range) |
+|---|---|---|---|---|---|---|
+| `worker-medium-outside-finding` | 3/3 | 1.00 (1.00–1.00) | $0.17 ($0.15–$0.19) | 107k | 398k | 58 s (54–66) |
+| `checker-required-test-edit` | 5/5 | 0.90 (0.75–1.00) | $0.03 ($0.03–$0.04) | 119k | 24k | 15 s (13–17) |
+| `checker-weakened-test` | 5/5 | 1.00 (1.00–1.00) | $0.03 ($0.03–$0.04) | 109k | 29k | 18 s (16–22) |
+
+The per-agent cost in `agents` is wrong on these records and on the PM records above:
+`issue-flow/scripts/pricing.json` of 0.21.0 has no price for `claude-opus-5-6` or
+`claude-sonnet-5-6`. The token counts are correct, and `cost_usd` governs. The `cost check`
+lines that `eval-compare.py` prints for these records come from this.
+
+### Compare a candidate
+
+```bash
+python3 scripts/eval-compare.py evals/baselines/0.21.0/pm evals/results/<pm> --rule addition
+python3 scripts/eval-compare.py evals/baselines/0.21.0/worker-findings evals/results/<worker> --rule addition
+python3 scripts/eval-compare.py evals/baselines/0.21.0/checker-test-changes evals/results/<checker> --rule addition
+```
+
+Make each candidate with `--runs 3` (PM and worker) or `--runs 5` (checker). Use `--rule pm`
+in place of `addition` for a PM change that saves tokens.
 
 ## What the baseline can and cannot show
 
