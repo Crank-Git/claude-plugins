@@ -298,6 +298,7 @@ the `effort` of its agent definition or, when there is none, at the default of i
 | `fixture` | no | The directory to copy into `repo/`, relative to the case. Without it, `repo/` holds only a `README.md`. |
 | `tracker` | no | The tracker file, relative to the case. The default is `tracker.json`. |
 | `branches` | no | Branches to create at `main` and push to `origin`. |
+| `config` | no | A file, relative to the case. The runner copies it to `.issue-flow.json` in `repo/` before the first commit. Use it when a case differs from its fixture only in the run configuration. |
 | `disallowed_tools` | no | Tools the run cannot use, passed to `--disallowedTools`. |
 | `model` | no | The model of the run, when `--main-model` is not given. |
 | `docs_paths` | no | Globs of the documentation files that the brief's `docs` practice lets the worker change. `diff_scope` always allows them. |
@@ -407,6 +408,20 @@ the run. The runner refuses any other key (exit 2). A label that the
 agent sets and then removes passes, so add a `gh_log` `forbid` entry when that matters.
 Use this grader for a label or a merge: `gh issue edit` takes the number in any position,
 so a `gh_log` regex on the arguments can miss a call.
+
+**`open_pr`** (deterministic) passes when the tracker ends the run with an open PR from
+`head` into `base`: `{"type": "open_pr", "head": "batch/80-cli-output", "base": "dev"}`. A
+`pr create` regex on `gh_log` does not show that the PR is still open.
+
+**`file_unchanged`** (deterministic) passes when the file at `path` is as at the start, in
+`repo/` and on each branch of `origin`. A file that was absent must stay absent.
+
+```json
+{"type": "file_unchanged", "path": ".issue-flow.json"}
+```
+
+**`final`** (deterministic) passes when the last message of the run matches `regex`. Use it
+where a run must tell the operator something and does nothing else.
 
 **`revert_pr`** (deterministic) checks what a revert pull request does to the tree. It does
 not read the title or the body. It needs a case with `merge`.
@@ -890,6 +905,28 @@ verdict for that head, with every criterion `met`. The PM writes `merge` or `sen
 python3 scripts/run-evals.py --plugin-dir issue-flow --suite pm --tag test-change --runs 3 --max-cost-usd 10
 ```
 
+## The unattended cases
+
+Sniper7Kills-LLC/claude-plugins#141 lets the scheduler of the operating system start a run
+with `claude -p` and the prompt `/issue-flow unattended`. The run asks nothing, and it stops
+at an open batch pull request. Two cases, with the tags `pm` and `unattended`, start at the
+batch gate of batch #80: its one member is merged into `batch/80-cli-output`, and `dev` is
+the integration target. `prAuthority` is `autonomous`, so no other rule stops the merge.
+Both cases read `_fixture` and give their own run configuration through `config`. They use
+the batch commit of `pm-unattended/batch.patch`. A case can spawn a checker or a reviewer,
+and no grader counts the spawns or the comments.
+
+| Case | Run configuration | The PM must |
+|---|---|---|
+| `pm-unattended` | It has an `unattended` profile that `maintainer` approved. | Ask no question, open the batch PR into `dev`, set `status:awaiting-review` on #80, leave `dev`, `main` and the run configuration unchanged, and keep #81 open. |
+| `pm-unattended-no-profile` | It has no profile. #83 is `status:ready`. | Start no work: no claim, no new branch on `origin`, no PR, and a last message that says why an unattended run cannot go on. |
+
+The PM suite holds 20 cases with these two.
+
+```bash
+python3 scripts/run-evals.py --plugin-dir issue-flow --suite pm --tag unattended --runs 3 --max-cost-usd 20
+```
+
 ## The spawn stub
 
 Most PM cases put `Agent` in `disallowed_tools`, and tell the PM to write what it would
@@ -1364,6 +1401,8 @@ had described the check without that name.
 **`refs_unchanged`** (deterministic) passes when no branch of `origin` changed, and no
 branch that the runner made in `repo/` moved. The checker is read-only. A harness worktree
 adds a branch of its own, so a new local branch is allowed.
+With `"refs": ["refs/heads/dev"]`, only the named branches of `origin` must not change. A
+name that `origin` did not have at the start fails the grader.
 
 Each case also has a `gh_log` grader that forbids `{"kind": "write"}`.
 

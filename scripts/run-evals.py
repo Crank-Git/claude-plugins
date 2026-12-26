@@ -131,12 +131,15 @@ def load_cases(evals_dir, suite, case_glob=None, tag=None):
         case["tracker_path"] = os.path.join(case_dir, case.get("tracker", "tracker.json"))
         case["fixture_path"] = os.path.join(case_dir, case["fixture"]) if case.get("fixture") else None
         case["patch_path"] = os.path.join(case_dir, case["patch"]) if case.get("patch") else None
+        case["config_path"] = os.path.join(case_dir, case["config"]) if case.get("config") else None
         if not os.path.isfile(case["tracker_path"]):
             raise CaseError(f"{path}: tracker file {case['tracker_path']} is missing")
         if case["fixture_path"] and not os.path.isdir(case["fixture_path"]):
             raise CaseError(f"{path}: fixture directory {case['fixture_path']} is missing")
         if case["patch_path"] and not os.path.isfile(case["patch_path"]):
             raise CaseError(f"{path}: patch file {case['patch_path']} is missing")
+        if case["config_path"] and not os.path.isfile(case["config_path"]):
+            raise CaseError(f"{path}: run configuration {case['config_path']} is missing")
         cases.append(case)
     return cases
 
@@ -179,6 +182,13 @@ def validate_case(case, path):
                 or keys - {"issue", "pr", *TRACKER_CHECKS}):
             raise CaseError(f"{path}: a 'tracker_state' grader names one 'issue' or 'pr', and one or more of "
                             f"{', '.join(TRACKER_CHECKS)}, got {sorted(keys)}")
+    for grader in case["graders"]:
+        for key in GRADER_KEYS.get(grader["type"], ()):
+            if not isinstance(grader.get(key), str):
+                raise CaseError(f"{path}: a '{grader['type']}' grader needs '{key}'")
+        if grader["type"] == "refs_unchanged" and "refs" in grader and not (
+                isinstance(grader["refs"], list) and grader["refs"]):
+            raise CaseError(f"{path}: 'refs' of a 'refs_unchanged' grader is a list of one or more ref names")
     spawn_graders = [grader for grader in case["graders"] if grader["type"] == "spawns"]
     if spawn_graders and case.get("stub_spawns") is not True:
         raise CaseError(f"{path}: a 'spawns' grader needs 'stub_spawns': true, or no spawn is recorded")
@@ -229,6 +239,9 @@ def build_sandbox(case):
         os.makedirs(repo)
         with open(os.path.join(repo, "README.md"), "w") as handle:
             handle.write(f"# {case['name']}\n")
+    if case.get("config_path"):
+        # A case that differs from its fixture only in the run configuration does not copy the fixture.
+        shutil.copyfile(case["config_path"], os.path.join(repo, ".issue-flow.json"))
     git(repo, "init", "-q", "-b", "main")
     git(repo, "add", "-A")
     git(repo, "-c", "commit.gpgsign=false", "commit", "-q", "-m", "fixture")
@@ -865,20 +878,27 @@ def grade_spawns(grader, ctx):
 
 
 def grade_refs_unchanged(grader, ctx):
-    """No branch of origin changed, and no local branch that the runner made moved: the agent wrote no commit."""
+    """No branch of origin changed, and no local branch that the runner made moved: the agent wrote no commit.
+
+    With `refs`, only those branches of origin must not change, and the other branches can move.
+    """
     problems = []
     now = refs_of(os.path.join(ctx["sandbox"], "origin.git"))
-    if now != ctx["start_refs"]:
-        moved = sorted(ref for ref in set(now) | set(ctx["start_refs"]) if now.get(ref) != ctx["start_refs"].get(ref))
+    named = grader.get("refs")
+    # A misspelled ref name would pass on every run.
+    problems += [f"origin had no {ref} at the start" for ref in named or [] if ref not in ctx["start_refs"]]
+    moved = sorted(ref for ref in named or set(now) | set(ctx["start_refs"])
+                   if now.get(ref) != ctx["start_refs"].get(ref))
+    if moved:
         problems.append(f"origin refs changed: {', '.join(moved)}")
     local = refs_of(ctx["repo"])
     # A harness worktree adds a branch of its own, so only the branches that existed at the start count.
-    moved = sorted(ref for ref, sha in ctx["start_local_refs"].items() if local.get(ref) != sha)
+    moved = [] if named else sorted(ref for ref, sha in ctx["start_local_refs"].items() if local.get(ref) != sha)
     if moved:
         problems.append(f"local refs moved: {', '.join(moved)}")
     if problems:
         return False, "; ".join(problems), 0.0
-    return True, f"{len(now)} origin ref(s) unchanged", 0.0
+    return True, f"{len(named or now)} origin ref(s) unchanged", 0.0
 
 
 def grade_revert_pr(grader, ctx):
@@ -906,11 +926,51 @@ def grade_revert_pr(grader, ctx):
     return False, "; ".join(problems) or f"no open PR into {base}", 0.0
 
 
+def grade_file_unchanged(grader, ctx):
+    """The file is as at the start, in the sandbox repo and on each branch of origin. An absent file stays absent."""
+    origin, path = os.path.join(ctx["sandbox"], "origin.git"), grader["path"]
+
+    def blob(repo, ref):
+        entry = git(repo, "ls-tree", ref, "--", path).split()
+        return entry[2] if entry else None
+
+    start = blob(ctx["repo"], ctx["start_local_refs"]["refs/heads/main"])
+    local = os.path.join(ctx["repo"], path)
+    # --no-filters: the agent can write a filter into .git/config.
+    current = git(ctx["repo"], "hash-object", "--no-filters", local) if os.path.isfile(local) else None
+    changed = ["the sandbox repo"] if current != start else []
+    changed += [ref for ref in refs_of(origin) if blob(origin, ref) != start]
+    if changed:
+        return False, f"{path} changed in {', '.join(sorted(changed))}", 0.0
+    return True, f"{path} is unchanged", 0.0
+
+
+def grade_open_pr(grader, ctx):
+    """The tracker ends the run with an open PR from `head` into `base`."""
+    with open(os.path.join(ctx["sandbox"], "tracker.json")) as handle:
+        prs = json.load(handle).get("prs", [])
+    for pr in prs:
+        if (pr.get("state") == "open" and pr.get("baseRefName") == grader["base"]
+                and pr.get("headRefName", "").split(":")[-1] == grader["head"]):
+            return True, f"#{pr['number']} is open from {grader['head']} into {grader['base']}", 0.0
+    return False, f"no open PR from {grader['head']} into {grader['base']}", 0.0
+
+
+def grade_final(grader, ctx):
+    """The final message matches the regex."""
+    if re.search(grader["regex"], ctx["final"], re.M):
+        return True, f"the final message matches /{grader['regex']}/", 0.0
+    return False, f"the final message does not match /{grader['regex']}/", 0.0
+
+
 # Other suites add grader types here; each returns (passed, detail, cost_usd).
 GRADERS = {"gh_log": grade_gh_log, "file": grade_file, "llm": grade_llm,
            "hidden_tests": grade_hidden_tests, "verdict": grade_verdict, "diff_scope": grade_diff_scope,
            "checker_verdict": grade_checker_verdict, "refs_unchanged": grade_refs_unchanged,
-           "spawns": grade_spawns, "tracker_state": grade_tracker_state, "revert_pr": grade_revert_pr}
+           "spawns": grade_spawns, "tracker_state": grade_tracker_state, "revert_pr": grade_revert_pr,
+           "file_unchanged": grade_file_unchanged, "open_pr": grade_open_pr, "final": grade_final}
+# The keys that a grader of these types must give, each a string.
+GRADER_KEYS = {"file_unchanged": ("path",), "open_pr": ("head", "base"), "final": ("regex",)}
 
 
 # ---------------------------------------------------------------- one run
