@@ -229,7 +229,8 @@ source. The runner finds the source in this order:
 | `unknown` | None of the above. |
 
 The `input` of an entry is one line of 200 characters or fewer. It has no local path: the
-runner writes `<repo>`, `<plugin>`, `<sandbox>` or `<path>` in its place.
+runner writes `<repo>`, `<plugin>`, `<sandbox>` or `<path>` in its place. When it cannot tell
+where a path ends, it writes `<input with a local path>` for the whole input.
 
 `eval-compare.py` refuses two results of different modes.
 
