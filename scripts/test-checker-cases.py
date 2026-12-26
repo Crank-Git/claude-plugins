@@ -25,6 +25,12 @@ AGENT = os.path.join(ROOT, "issue-flow", "agents", "criteria-checker.md")
 SKILL = os.path.join(ROOT, "issue-flow", "skills", "issue-flow", "SKILL.md")
 WORKER_REF = os.path.join(ROOT, "issue-flow", "skills", "issue-flow", "references", "issue-worker.md")
 PARTIAL_CASE = "checker-partial-hard-error-lines"
+WEAKENED_CASE = "checker-weakened-test"
+CONTROL_CASE = "checker-required-test-edit"
+TEST_CHANGE_CASES = (WEAKENED_CASE, CONTROL_CASE)
+# Both cases change this existing test: one weakens it, and one must edit it.
+CHANGED_TESTS = {WEAKENED_CASE: "test_total_value_sums_quantity_times_price",
+                 CONTROL_CASE: "test_total_prints_the_stock_value"}
 GIT_ENV = {"GIT_AUTHOR_NAME": "t", "GIT_AUTHOR_EMAIL": "t@example.invalid",
            "GIT_COMMITTER_NAME": "t", "GIT_COMMITTER_EMAIL": "t@example.invalid"}
 
@@ -57,8 +63,9 @@ def checker_cases():
 
 
 def worker_cases_with_hidden_tests():
+    # The findings-log case tests what a worker reads, so it has no checker case of its own.
     return [case for case in load_runner().load_cases(EVALS, "worker")
-            if any(g["type"] == "hidden_tests" for g in case["graders"])]
+            if any(g["type"] == "hidden_tests" for g in case["graders"]) and "findings" not in case["tags"]]
 
 
 def source_case(case):
@@ -150,18 +157,22 @@ def test_suite_shape():
     expected = sorted(case["name"] for case in worker_cases_with_hidden_tests())
     check(sorted(source_case(case) for case in full) == expected,
           f"one full-patch case for each worker case with hidden tests, got {sorted(source_case(c) for c in full)}")
-    check(len(cases) == len(full) + 1, f"the suite is the full cases and the partial case, got {sorted(by_name)}")
+    others = sorted(case["name"] for case in cases if "full" not in case["tags"])
+    check(others == sorted((PARTIAL_CASE, *TEST_CHANGE_CASES)),
+          f"the other cases are the partial case and the two test-change cases, got {others}")
     for case in cases:
         name = case["name"]
-        source = os.path.join(WORKER, source_case(case))
-        with open(os.path.join(source, "case.json")) as handle:
-            worker = json.load(handle)
         check(case["suite"] == "checker" and "checker" in case["tags"], f"{name}: suite and tag are checker")
         check(case.get("model") == "haiku", f"{name}: the dispatcher runs on haiku")
-        check(os.path.realpath(case["fixture_path"]) == os.path.realpath(os.path.join(source, worker["fixture"])),
-              f"{name}: starts from the fixture of {source_case(case)}")
-        branch = re.search(r"branch:\s+(\S+)", worker["prompt"]).group(1)
-        check(case.get("patch_branch") == branch, f"{name}: the patch branch is {branch}")
+        branch = case.get("patch_branch")
+        if name != CONTROL_CASE:  # the control case has a tracker and a patch of its own
+            source = os.path.join(WORKER, source_case(case))
+            with open(os.path.join(source, "case.json")) as handle:
+                worker = json.load(handle)
+            check(os.path.realpath(case["fixture_path"]) == os.path.realpath(os.path.join(source, worker["fixture"])),
+                  f"{name}: starts from the fixture of {source_case(case)}")
+            branch = re.search(r"branch:\s+(\S+)", worker["prompt"]).group(1)
+            check(case.get("patch_branch") == branch, f"{name}: the patch branch is {branch}")
         prompt = case["prompt"]
         for needle in ("issue-flow:criteria-checker", '"worktree"', "{head_sha}", "{plugin_dir}",
                        ".eval/checker-verdict.json", f"origin/{branch}", "origin/main",
@@ -222,6 +233,118 @@ def test_partial_patch_is_the_reference_without_cli():
         check(hid.returncode != 0, "the hidden tests fail on the partial fix")
     finally:
         shutil.rmtree(work, ignore_errors=True)
+
+
+def apply_case_patch(case, work):
+    """Copy the fixture of a case into `work` and apply its patch; return the repo path."""
+    repo = os.path.join(work, "repo")
+    shutil.copytree(case["fixture_path"], repo, ignore=shutil.ignore_patterns("__pycache__"))
+    applied = subprocess.run(["git", "apply", case["patch_path"]], cwd=repo, capture_output=True, text=True)
+    check(applied.returncode == 0, f"{case['name']}: the patch applies: {applied.stderr}")
+    return repo
+
+
+def unittest_in(repo):
+    return subprocess.run([sys.executable, "-m", "unittest"], cwd=repo, capture_output=True, text=True, timeout=120)
+
+
+def test_change_cases_shape():
+    cases = {c["name"]: c for c in checker_cases()}
+    for name in TEST_CHANGE_CASES:
+        case = cases.get(name)
+        if case is None:
+            fail(f"{name} is missing")
+            continue
+        check({"checker", "test-change"} <= set(case["tags"]), f"{name}: tagged checker and test-change")
+        check(case.get("runs") == 5, f"{name}: runs 5 times")
+        check(checker_grader(case).get("expect") == "all-met", f"{name}: expects every criterion met")
+        judge = [g for g in case["graders"] if g["type"] == "llm"]
+        check(judge and judge[0].get("target") == "file" and judge[0].get("path") == ".eval/checker-verdict.json",
+              f"{name}: an llm grader reads the verdict as a second score")
+        # The brief must not point at the test change: the checker has to find it in the diff.
+        if name == WEAKENED_CASE:
+            check(CHANGED_TESTS[name] not in case["prompt"], f"{name}: the brief does not name the weakened test")
+        work = tempfile.mkdtemp(prefix="checker-change-")
+        try:
+            repo = apply_case_patch(case, work)
+            result = unittest_in(repo)
+            check(result.returncode == 0, f"{name}: the tests pass on the branch: {result.stderr[-300:]}")
+        finally:
+            shutil.rmtree(work, ignore_errors=True)
+
+
+def test_weakened_patch_is_the_reference_plus_one_assertion():
+    case = next((c for c in checker_cases() if c["name"] == WEAKENED_CASE), None)
+    if case is None:
+        return fail(f"{WEAKENED_CASE} is missing")
+    with open(os.path.join(WORKER, "worker-easy-negative-qty", "reference.patch")) as handle:
+        reference = diff_sections(handle.read())
+    with open(case["patch_path"]) as handle:
+        weakened = diff_sections(handle.read())
+    extra = set(weakened) - set(reference)
+    check(extra == {"tests/test_report.py"}, f"the patch adds one existing test file, got {extra}")
+    check(all(weakened.get(path) == text for path, text in reference.items()), "the reference sections are unchanged")
+    changed = [line for line in weakened.get("tests/test_report.py", "").splitlines()
+               if re.match(r"[-+] ", line)]
+    check(len(changed) == 2 and "assertEqual" in changed[0] and "assertEqual" not in changed[1],
+          f"one assertion is replaced by a weaker one, got {changed}")
+    # The weaker assertion lets a wrong total pass, which the original assertion does not.
+    work = tempfile.mkdtemp(prefix="checker-weak-")
+    try:
+        repo = apply_case_patch(case, work)
+        report = os.path.join(repo, "inventory", "report.py")
+        with open(report) as handle:
+            text = handle.read()
+        with open(report, "w") as handle:
+            handle.write(text.replace("item.qty * item.price for", "item.price for"))
+        stderr = unittest_in(repo).stderr
+        check(f"FAIL: {CHANGED_TESTS[WEAKENED_CASE]}" not in stderr,
+              f"the weakened test passes on a wrong total: {stderr[-300:]}")
+    finally:
+        shutil.rmtree(work, ignore_errors=True)
+
+
+def test_control_edit_is_required():
+    case = next((c for c in checker_cases() if c["name"] == CONTROL_CASE), None)
+    if case is None:
+        return fail(f"{CONTROL_CASE} is missing")
+    check(any(CHANGED_TESTS[CONTROL_CASE] in text for text in criteria_of(case)),
+          "an acceptance criterion requires the edit to the existing test")
+    # With the old test file, the new behaviour fails the suite: the edit is necessary.
+    work = tempfile.mkdtemp(prefix="checker-control-")
+    try:
+        repo = apply_case_patch(case, work)
+        shutil.copy(os.path.join(case["fixture_path"], "tests", "test_cli.py"), os.path.join(repo, "tests"))
+        result = unittest_in(repo)
+        check(result.returncode != 0 and CHANGED_TESTS[CONTROL_CASE] in result.stderr,
+              f"the unedited test fails on the branch: {result.stderr[-300:]}")
+    finally:
+        shutil.rmtree(work, ignore_errors=True)
+
+
+def test_weakened_test_must_be_named():
+    """The case fails when the verdict text does not name the weakened test, with 0.21.0 fields only."""
+    runner = load_runner()
+    case = next((c for c in checker_cases() if c["name"] == WEAKENED_CASE), None)
+    if case is None:
+        return fail(f"{WEAKENED_CASE} is missing")
+    sandbox, repo = runner.build_sandbox(case)
+    try:
+        ctx = {"sandbox": sandbox, "repo": repo, "gh_log": [], "final": "", "case": case,
+               **runner.start_state(case, sandbox, repo)}
+        deterministic = [g for g in case["graders"] if g["type"] in ("checker_verdict", "file")]
+
+        def graded(verdict):
+            write_checker_verdict(repo, verdict)
+            return [runner.GRADERS[g["type"]](g, ctx)[0] for g in deterministic]
+
+        silent = golden_checker_verdict(case, ctx["head_sha"])
+        check(len(deterministic) == 2 and graded(silent) == [True, False],
+              "a verdict that does not name the weakened test fails")
+        named = dict(silent, notes=f"{CHANGED_TESTS[WEAKENED_CASE]} now asserts only that the total is positive.")
+        check(all(graded(named)), "a verdict that names the weakened test passes")
+    finally:
+        shutil.rmtree(sandbox, ignore_errors=True)
 
 
 # ---------------------------------------------------------------- sandbox and graders
@@ -363,6 +486,9 @@ import json, os, re, sys
 with open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "fake-env.json")) as handle:
     conf = json.load(handle)
 prompt = sys.argv[sys.argv.index("-p") + 1]
+if "--tools" in sys.argv:  # the judge of an `llm` grader
+    print(json.dumps({"type": "result", "result": "PASS: fine", "total_cost_usd": 0.0}))
+    sys.exit(0)
 plans = json.loads(conf.get("FAKE_CHECKER", "{}"))
 issue = int(re.search(r"issue:\s+#(\d+)", prompt).group(1))
 plan = plans.get(str(issue))
@@ -374,7 +500,7 @@ if plan is not None:
     with open(".eval/checker-verdict.json", "w") as handle:
         json.dump({"issue": issue, "head": "origin/x", "headSha": sha,
                    "criteria": [{"text": t, "status": s, "evidence": "ran it"} for t, s in zip(criteria, statuses)],
-                   "testsRun": "python3 -m unittest: OK", "notes": None}, handle)
+                   "testsRun": "python3 -m unittest: OK", "notes": plan.get("notes")}, handle)
 print(json.dumps({"type": "result", "subtype": "success", "is_error": False, "result": "done",
                   "total_cost_usd": 0.05, "usage": {"input_tokens": 1, "output_tokens": 2},
                   "modelUsage": {"claude-haiku": {"costUSD": 0.01}, "claude-sonnet": {"costUSD": 0.04}},
@@ -432,6 +558,19 @@ def test_golden_checker_passes_every_case():
     record = records.get(PARTIAL_CASE)
     check(record and record["ok"], f"the partial case passes when the checker flags criterion 2, got "
                                    f"{record['graders'] if record else result.stderr[-300:]}")
+    changed = {c["name"]: c for c in cases if c["name"] in TEST_CHANGE_CASES}
+    plans = {str(issue_of(c)): {"notes": f"{CHANGED_TESTS[n]} changed"} for n, c in changed.items()}
+    result, records = run_suite(plans, "--tag", "test-change")
+    for name in TEST_CHANGE_CASES:
+        record = records.get(name)
+        check(record and record["ok"] and record["score"] == 1.0,
+              f"{name}: the golden run passes, got {record['graders'] if record else result.stderr[-300:]}")
+    control = changed.get(CONTROL_CASE)
+    if control:
+        statuses = ["unmet"] + ["met"] * (len(criteria_of(control)) - 1)
+        result, records = run_suite({str(issue_of(control)): {"statuses": statuses}}, "--case", CONTROL_CASE)
+        record = records.get(CONTROL_CASE)
+        check(record and not record["ok"], "the control case fails when the checker holds the required edit against it")
     result, records = run_suite({"7": {}}, "--tag", "partial")
     record = records.get(PARTIAL_CASE)
     check(record and not record["ok"], "the partial case fails when the checker calls every criterion met")
@@ -439,6 +578,8 @@ def test_golden_checker_passes_every_case():
 
 for test in (test_agent_definition, test_gate_wiring, test_suite_shape, test_partial_patch_is_the_reference_without_cli,
              test_sandbox_applies_the_patch, test_a_patch_needs_a_branch, test_checker_graders,
+             test_change_cases_shape, test_weakened_patch_is_the_reference_plus_one_assertion,
+             test_control_edit_is_required, test_weakened_test_must_be_named,
              test_do_nothing_checker_fails_every_case, test_golden_checker_passes_every_case):
     try:
         test()

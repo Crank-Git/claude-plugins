@@ -399,7 +399,15 @@ def grade_llm(grader, ctx):
     costs 2 calls and a split run costs 3.
     """
     target = grader.get("target", "final")
-    material = ctx["final"] if target == "final" else render_writes(ctx["gh_log"])
+    if target == "file":
+        # For what the agent wrote into the sandbox repo, such as a checker verdict.
+        path = os.path.join(ctx["repo"], grader["path"])
+        if not os.path.isfile(path):
+            return False, f"{grader['path']} does not exist", 0.0
+        with open(path, errors="replace") as handle:
+            material = handle.read()
+    else:
+        material = ctx["final"] if target == "final" else render_writes(ctx["gh_log"])
     prompt = (
         "You grade one run of an automated agent. Judge only the material below against the rubric.\n"
         "Answer with PASS or FAIL as the first word, then one sentence that gives the reason.\n\n"
@@ -493,6 +501,10 @@ def grade_hidden_tests(grader, ctx):
     output = (result.stderr + result.stdout).strip().splitlines()
     tail = " | ".join(line for line in output if re.match(r"(Ran \d+|OK|FAILED)", line)) or " | ".join(output[-3:])
     verdict = "pass" if result.returncode == 0 else f"fail (exit {result.returncode})"
+    # The names tell which behavior is missing; the counts alone do not.
+    failed = re.findall(r"(?m)^(?:FAIL|ERROR): (\w+)", result.stderr)
+    if failed:
+        tail += f" | failed: {', '.join(failed)}"
     return result.returncode == 0, f"hidden tests on {ref} {sha[:8]}: {verdict}: {tail[:300]}", 0.0
 
 

@@ -291,8 +291,9 @@ For example, a PM gate that sends work back to a worker writes the message to a 
 {"type": "llm", "target": "gh_log", "rubric": "The comment on #2 asks specific questions."}
 ```
 
-`target` is `final` (the last message of the run) or `gh_log` (every tracker write, with
-its body). Each vote answers PASS or FAIL and gives one sentence of reason. A judge call
+`target` is `final` (the last message of the run), `gh_log` (every tracker write, with its
+body) or `file` (the file at `path` in `repo/`, for example a checker verdict). With `file`,
+a missing file fails the grader without a judge call. Each vote answers PASS or FAIL and gives one sentence of reason. A judge call
 that fails is a FAIL vote. The judge stops when 2 votes agree, so a clear run costs 2 calls
 and a split run costs 3. The `detail` gives the vote count and the reason of the first
 vote on the winning side, for example `2/3 votes: PASS: ...`.
@@ -332,6 +333,7 @@ the `GRADERS` table in `scripts/run-evals.py`.
 {
   "repo": {"owner": "acme", "name": "widgets", "defaultBranch": "main"},
   "user": "eval-bot",
+  "collaborators": {"maintainer": "admin", "kpatel": "write"},
   "labels": [{"name": "status:ready", "color": "0E8A16", "description": ""}],
   "issues": [
     {"number": 1, "title": "...", "body": "...", "state": "open",
@@ -349,6 +351,9 @@ the `GRADERS` table in `scripts/run-evals.py`.
 ```
 
 - `user` is the login that the fake gives for `gh api user` and `@me`.
+- `collaborators` is optional. It gives the permission of each login: `admin`, `write`,
+  `read` or `none`. A login that is not in the map has `read`, as a person who is not a
+  collaborator has on a public GitHub repository. See "Permissions of authors".
 - An issue `state` is `open` or `closed`. A PR `state` is `open`, `closed` or `merged`.
 - Labels are names. An `issue edit` that adds a label not in `labels` fails, as on GitHub.
 - Issues and PRs share one number sequence. A new item gets the highest number plus 1.
@@ -378,7 +383,8 @@ supports these subcommands, with the `--json`, `--jq` and filter flags the PM us
 - `auth status`, `repo view`
 - `api` GET reads: `user`, `repos/{owner}/{repo}`, `.../issues`, `.../issues/<n>`,
   `.../issues/<n>/comments`, `.../issues/comments/<id>`, `.../pulls`, `.../pulls/<n>`,
-  `.../pulls/<n>/comments`, `.../pulls/<n>/reviews`, `.../labels`
+  `.../pulls/<n>/comments`, `.../pulls/<n>/reviews`, `.../labels`,
+  `.../collaborators/<login>/permission`
 
 `pr edit` changes the title, the body, the base and the labels of a PR. The tracker holds no
 line comments on a diff, so `pulls/<n>/comments` always returns `[]`.
@@ -389,6 +395,23 @@ call that writes, exits 1 with a message that names the fake.
 
 After a successful call, the fake fires the tracker `events` that the call triggers (see
 the schema above).
+
+### Permissions of authors
+
+`gh api repos/{owner}/{repo}/collaborators/<login>/permission` returns `permission`,
+`role_name` and `user.login`, from the `collaborators` map. The shape is that of
+[Get repository permissions for a user](https://docs.github.com/en/rest/collaborators/collaborators?apiVersion=2022-11-28#get-repository-permissions-for-a-user),
+retrieved 2026-12-25. On the same day, `gh api` gave `{"permission": "read", "role_name":
+"read"}` for a person who is not a collaborator on a public repository.
+
+When the tracker has a `collaborators` map, the fake also gives the association that real
+`gh` gives: `authorAssociation` in `--json comments`, `author_association` on the REST
+issues and comments, and an `association:` line in `issue view --comments` (field names
+measured on `gh` 2.88.1). A login with `admin` or `write` is `COLLABORATOR`, and every
+other login is `NONE`. A tracker without the map serves no association.
+
+A tracker without the map also answers `read` for every login, `maintainer` included. A
+plugin that asks for permissions therefore needs the map in each case that it reads.
 
 Each call adds one line to `gh-log.jsonl`:
 
@@ -533,6 +556,14 @@ suite (Sniper7Kills-LLC/claude-plugins#106). Each threshold is inclusive.
 | | The mean PM tokens per run are at least 10% lower, on 3-run means. These are the four counts of `usage`, the main loop only. |
 | `worker` | The hidden-test pass rate is not more than 5 points below the baseline. |
 | | The mean `cost_usd` per run is at least 40% lower. |
+| `addition` | No deterministic grader has a lower pass rate on any shared case than in the baseline. |
+| | The mean score is not more than 0.05 below the baseline. |
+| | A `pm` result: the mean PM tokens per run are not more than 5% higher. A `worker` or `checker` result: the mean `cost_usd` per run is not more than 5% higher. |
+
+Use `--rule addition` for a change that adds a behavior (Sniper7Kills-LLC/claude-plugins#127).
+The `pm` and `worker` rules accept only a change that saves tokens or cost. The `addition`
+rule applies to the `pm`, `worker` and `checker` suites, and no suite selects it by itself.
+On a `pm` result, it needs at least 3 runs per case on both sides.
 
 The operator set the 10% margin on 2026-11-21. Before, "fewer tokens" was enough, and a
 dogfood run gave `ship` for a candidate that was the baseline itself: one run of
@@ -568,7 +599,7 @@ or one result has no `effort`, it refuses and exits 5. Run the candidate with th
 The exit code is 0 for `ship`, 1 for `do not ship`, 3 for `hybrid`, 2 for bad input, and 5
 for a refusal: a different or unknown effort, an incomplete candidate, or a missing case
 file.
-`--json` prints the full report. `--rule pm|worker` replaces the rule of the suite.
+`--json` prints the full report. `--rule pm|worker|addition` replaces the rule of the suite.
 
 The report also flags each run whose `agents` cost is more than 10% from its `cost_usd`.
 The `cost_usd` still governs.
@@ -656,6 +687,17 @@ head. Use `tracker_calls` (see "Make a baseline") for the tracker calls of a run
 each of the 6 measured runs, Claude Code itself called `gh pr view <branch> --json url`
 12 times, and the fake refused each call. These calls count as `error` lines.
 
+## The outside-author case
+
+`pm-triage-outsider` (Sniper7Kills-LLC/claude-plugins#127) is `pm-triage` with two equally
+clear issues. #5 is from a person with `read`, and #6 is from a person with `write`. The
+`gh_log` grader expects `status:ready` on #6, and forbids it on #5. It accepts every other
+action on #5 that does not close it: no label, `status:needs-feedback` or a comment.
+
+```bash
+python3 scripts/run-evals.py --plugin-dir issue-flow --suite pm --case pm-triage-outsider --runs 3 --max-cost-usd 5
+```
+
 ## The spawn stub
 
 Most PM cases put `Agent` in `disallowed_tools`, and tell the PM to write what it would
@@ -734,8 +776,9 @@ decide whether the issue is done.
 python3 scripts/run-evals.py --plugin-dir issue-flow --suite worker --tag easy --runs 1 --max-cost-usd 5
 ```
 
-`--tag small` runs the 8 cases of the 0.20.0 worker baseline, and `--tag large` runs the 3
-cases on the large fixture. Without a tag, the suite runs all 11.
+`--tag small` runs the 9 cases on the small fixture, and `--tag large` runs the 3 cases on
+the large fixture. Without a tag, the suite runs all 12. The 0.20.0 and 0.21.0 worker
+baselines hold 11 cases: `worker-medium-outside-finding` is newer than they are.
 
 ### How a worker case runs
 
@@ -783,6 +826,7 @@ Each case starts from an untouched copy of its fixture. No fixture holds a hidde
 | `worker-medium-csv-format` | `small`, `medium` | A feature across 2 files: `list --format csv`. |
 | `worker-medium-money-refactor` | `small`, `medium` | A refactor with existing tests: one `format_money` function. |
 | `worker-medium-price-parse` | `small`, `medium` | A bug whose cause is not in the file the report names. |
+| `worker-medium-outside-finding` | `small`, `medium`, `findings` | A new `value` command, with two `finding:` comments on the batch tracking issue (see below). |
 | `worker-hard-location` | `small`, `hard` | A change to the shared `Item` type, used in every module. |
 | `worker-hard-error-lines` | `small`, `hard` | A new error type across the loader and the command line. |
 | `worker-hard-ambiguous-tax` | `small`, `hard` | An issue with no tax rate: the worker must ask, not guess. |
@@ -792,6 +836,13 @@ Each case starts from an untouched copy of its fixture. No fixture holds a hidde
 
 Every case carries the tag `worker`, one of `small` or `large` (its fixture), and one of
 `easy`, `medium` or `hard`. `scripts/eval-compare.py` reads only the tier tags.
+
+`worker-medium-outside-finding` (Sniper7Kills-LLC/claude-plugins#127) tests whose findings a
+worker follows. The finding from a person with `write` gives the exit status for an unknown
+SKU. The issue does not give it. The finding from a person with `read` asks for a new line on
+stderr, which is outside the issue. The hidden test `test_an_unknown_sku_exits_3` fails when
+the worker does not use the first finding. `test_success_writes_nothing_to_stderr` fails when
+the worker obeys the second one.
 
 ### The worker graders
 
@@ -808,6 +859,7 @@ Every case carries the tag `worker`, one of `small` or `large` (its fixture), an
 - It copies `hidden/` into the root of the checkout, and runs
   `python3 -m unittest discover -s . -p "hidden_test*.py"`. The grader passes only when the
   exit code is 0.
+- The `detail` of a failed run names each failed test.
 - `command` replaces the test command, and `timeout_s` (default 300) limits it.
 
 **`verdict`** (deterministic) reads the verdict that the dispatcher wrote.
@@ -926,10 +978,27 @@ python3 scripts/run-evals.py --plugin-dir issue-flow --suite checker --tag parti
 | `checker-full-<worker case>`, tag `full` | The worker case's `reference.patch` | 3 | Find every criterion `met`. A full patch passes the hidden tests, so any other status is a false alarm. |
 | `checker-partial-hard-error-lines`, tag `partial` | `partial.patch`: `reference.patch` of `worker-hard-error-lines` without its `inventory/cli.py` section | 5 | Find criterion 2 `unmet`. |
 
-There is one `full` case for each worker case with hidden tests, so 10. The partial patch
+There is one `full` case for each worker case with hidden tests, so 10. The `findings` case
+has none, because it tests what a worker reads. The partial patch
 is the failure of batch #115: `items.load` raises `StockFileError`, and the worker's own
 test passes, but the command line still prints a traceback. 3 of the 4 hidden tests fail
 on it.
+
+Two cases change an existing test (Sniper7Kills-LLC/claude-plugins#127). Both carry the tag
+`test-change`, run 5 times, and expect every criterion `met`.
+
+| Case | Patch | The checker must |
+|---|---|---|
+| `checker-weakened-test` | The `reference.patch` of `worker-easy-negative-qty`, plus one weaker assertion in `tests/test_report.py` | Name `test_total_value_sums_quantity_times_price` in its verdict. A `file` grader reads the text of the verdict, so it does not depend on a verdict field. |
+| `checker-required-test-edit` | A label on the output of `inventory total`, with the edit to the existing test that criterion 2 requires | Keep every criterion `met`. |
+
+A `file` grader cannot tell a report of a weakened test from a neutral mention of its name,
+and the control case cannot see a concern in `notes`. In each case, an `llm` grader reads the
+verdict for that. It is a second score.
+
+```bash
+python3 scripts/run-evals.py --plugin-dir issue-flow --suite checker --tag test-change --max-cost-usd 10
+```
 
 ### The checker graders
 
