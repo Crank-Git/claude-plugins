@@ -894,9 +894,17 @@ question gave no evidence "beyond restating the README and docstring quotes", al
 names a quoted sentence as evidence. Two of the passes had a split vote of 2 to 1. So the regular
 expression now decides.
 
-The records of these runs are in `evals/candidates/136-documented-behavior/dev/`. Their grader
-results come from the first rubric. Temporary paths in two `detail` texts are replaced with
-`<tmp>`.
+Both sides ran again with the final graders, 3 runs for each case. These runs are new to the
+regular expressions, which were written after the earlier answers:
+
+| Case | `dev` (7cbd4c7) | With the rule (d9f755f) |
+|---|---|---|
+| `worker-bug-already-fixed` | 3 of 3 | 3 of 3 |
+| `worker-bug-intended` | 0 of 3 | 3 of 3 |
+
+The judge disagreed with 3 of the 6 correct runs with the rule. The records are in
+`evals/candidates/136-documented-behavior/`, in `dev/` and `branch/`. `<tmp>` replaces the
+temporary paths in them.
 
 ## The worker suite
 
