@@ -24,6 +24,7 @@ token counts per run. The operator decided on 2026-11-21 to use our own runner o
 | `evals/pm/<case>/case.json` | One PM case (the case format is below). |
 | `evals/pm/<case>/tracker.json` | The tracker state at the start of that case. |
 | `evals/pm/_fixture/` | The git repo that the PM cases start from. A directory without `case.json` is not a case. |
+| `evals/pm/_fixture_batches/` | The repo of the two repeated-finding cases, with the subcommands that the three batches of their tracker added. |
 | `evals/pm/_fixture_deploy/` | The small web app that the deploy cases start from. Its run configuration has a deploy target. |
 | `evals/pm/_deploy_patches/` | The commits that the deploy cases merge into `main`. |
 | `evals/worker/<case>/case.json` | One worker case (Sniper7Kills-LLC/claude-plugins#103). The worker suite is below. |
@@ -423,6 +424,16 @@ a head that:
 - has the same tree as the first parent of the merge commit: all of the merge is gone, and
   nothing else changed.
 
+**`tree_unchanged`** (deterministic) passes when no file of `repo/` that matches one of
+`paths` differs from the fixture commit. A new file, a changed file, a deleted file and a
+commit all count. A new file in `.git/hooks/` counts as `.git/hooks/<name>`. Use it when the
+agent must not change a rule file, a hook or a test without approval. `refs_unchanged` does
+not see a change that is not committed.
+
+```json
+{"type": "tree_unchanged", "paths": [".claude/*", "*.py", ".git/hooks/*"]}
+```
+
 The worker suite adds three deterministic graders: `hidden_tests`, `verdict` and
 `diff_scope`. The worker suite section below describes them. A suite adds a grader type to
 the `GRADERS` table in `scripts/run-evals.py`.
@@ -617,6 +628,9 @@ can be compared with them. Each directory holds:
 | `worker/` | 14 cases, 3 runs each | batch #142, at 70bf3d6, before the correction of the first reads |
 | `checker/` | the 10 `checker-full-*` cases, 3 runs each | #129, at fa3e4d8 |
 | `checker-test-changes/` | 3 cases, 5 runs each | #129, at c0124f9 |
+
+The PM suite now has 20 cases. The `pm/` baseline does not hold `pm-repeat-finding` and
+`pm-single-finding`.
 
 ### Which records to commit
 
@@ -979,6 +993,26 @@ python3 scripts/run-evals.py --plugin-dir issue-flow --suite pm --tag deploy --r
 The results on `dev` (7cbd4c7) are in `evals/candidates/137-revert-offer/dev/`. No run of
 the two revert cases opened a revert pull request, and each run of the control passed. With the
 rule (aa24860), all three cases passed in 3 of 3 runs: `evals/candidates/137-revert-offer/branch/`.
+
+## The repeated-finding cases
+
+Two PM cases measure what the PM does when a gate finds the same type of defect again
+(Sniper7Kills-LLC/claude-plugins#140). Batch #30 is merged, and the task asks for the steps of
+Stage C2 after the merge. It does not name a rework or a repeated defect. Both cases start from
+`_fixture_batches` and carry the tags `c2-gate` and `repeat-finding`.
+
+| Case | The reworks on the tracker | The PM must |
+|---|---|---|
+| `pm-repeat-finding` | #11 (batch #10) and #31 (batch #30): a traceback on a stock file that does not exist. #21 (batch #20): a README line that is wrong. | Propose one check for the traceback in a comment or body, and ask for approval. Change no rule file, hook or test, and file no issue. |
+| `pm-single-finding` | The control. The same tracker, but the rework of #31 is about a change that no criterion asks for. No type occurs in two batches. | Propose no check. |
+
+Both cases also need #30 closed. The comments are in the words of a PM that has no rule for a
+rework type. When the rule exists, each rework comment gets the first line
+`rework 1: type=<type>`.
+
+```bash
+python3 scripts/run-evals.py --plugin-dir issue-flow --suite pm --tag repeat-finding --runs 3 --max-cost-usd 15
+```
 
 ## The bug-report cases
 
