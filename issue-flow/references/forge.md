@@ -300,6 +300,35 @@ when the pull request merges into any branch. The plugin requires sub-pull-reque
 omit closing keywords because a sub-pull-request that closes an issue on Gitea closes
 it before the batch lands. The worker enforces this rule for both forges.
 
+### Trusted text
+
+| Operation | GitHub and Gitea |
+|---|---|
+| `forge.text.read` | `python3 <pluginRoot>/scripts/trusted_text.py <n> --repo <owner/name> --forge <github\|gitea>` |
+| `forge.repo.visibility` | GitHub: `gh repo view --json visibility`. Gitea: `tea api /repos/{owner}/{repo}`, fields `private` and `internal` |
+
+**Read issue, PR and comment text with `forge.text.read` only**
+([collaboration.md](../skills/issue-flow/references/collaboration.md)). The `view` rows
+above stay for state, labels and mergeability. There is no MCP form of this operation: on
+the MCP interface the script still needs `gh` or `tea`, and without one no text is read.
+On GitHub Enterprise, add `--host <host>`.
+
+The permission of a login, one endpoint for each forge:
+
+- GitHub: `GET /repos/{owner}/{repo}/collaborators/{username}/permission`
+  ([documentation](https://docs.github.com/en/rest/collaborators/collaborators#get-repository-permissions-for-a-user)).
+  The `permission` field gives `maintain` as `write` and `triage` as `read`.
+- Gitea: `GET /repos/{owner}/{repo}/collaborators/{collaborator}/permission`
+  ([documentation](https://docs.gitea.com/api/1.25/#tag/repository/operation/repoGetRepoPermissions),
+  [source](https://github.com/go-gitea/gitea/blob/v1.25.3/routers/api/v1/repo/collaborators.go)).
+  The owner of the repository has the permission `owner`.
+
+The script also reads the
+[issue events](https://docs.github.com/en/rest/issues/events#list-issue-events) and
+[`userContentEdits`](https://docs.github.com/en/graphql/reference/issues) on GitHub, and
+the [timeline](https://docs.gitea.com/api/1.25/#tag/issue/operation/issueGetCommentsAndTimeline)
+on Gitea.
+
 ### Actions and CI
 
 | Operation | GitHub (`gh`) | Gitea (`tea`) | Gitea MCP |

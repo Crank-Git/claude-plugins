@@ -1,0 +1,296 @@
+#!/usr/bin/env python3
+"""Print the text of one issue or pull request that a person with write access wrote or accepted.
+
+    python3 "${CLAUDE_PLUGIN_ROOT}/scripts/trusted_text.py" <number>
+        [--repo <owner>/<name>] [--forge github|gitea] [--host <GitHub Enterprise host>]
+
+The output is one JSON object: number, kind, url, state, labels, author,
+permission, accepted, reason, title, body, comments and heldBack. A held-back
+item has an author, a kind and a URL, and no text.
+
+`accepted` is true when a worker may read the title and the body:
+  - the author has write access; or
+  - a person with write access added `status:ready`, and no person without
+    write access changed the title or the body after that. The text then has no
+    HTML comments and no invisible characters.
+
+Every failed lookup counts as no write access. Exit 1 and no output: the issue
+or its comments are not readable.
+
+references/forge.md links the documentation of each endpoint.
+"""
+
+import argparse
+import json
+import re
+import subprocess
+import sys
+import unicodedata
+from datetime import datetime, timedelta
+from urllib.parse import quote
+
+# `owner` is the Gitea name for the level above `admin`. GitHub does not send it.
+WRITE = {"github": {"write", "maintain", "admin"},
+         "gitea": {"write", "maintain", "admin", "owner"}}
+ACCEPT_LABEL = "status:ready"
+MAX_PAGES = 100
+# One status change can record the removal and the new label in two different seconds.
+SWAP = timedelta(seconds=5)
+# Characters that show nothing and that are not in the Unicode categories Cc and Cf.
+INVISIBLE = re.compile("[\u034f\u115f\u1160\u17b4\u17b5\u180b-\u180f\u2065\u2800\u3164\uffa0"
+                       "\ufe00-\ufe0f\ufff0-\ufff8\U000e0000-\U000e0fff]")
+EDITS_QUERY = """query($owner: String!, $name: String!, $number: Int!) {
+  repository(owner: $owner, name: $name) {
+    issueOrPullRequest(number: $number) {
+      ... on Issue { lastEditedAt editor { login }
+        userContentEdits(first: 100) { pageInfo { hasNextPage } nodes { editedAt editor { login } } } }
+      ... on PullRequest { lastEditedAt editor { login }
+        userContentEdits(first: 100) { pageInfo { hasNextPage } nodes { editedAt editor { login } } } }
+    }
+  }
+}"""
+
+
+class ReadError(Exception):
+    """A forge call failed or returned an unexpected shape."""
+
+
+def run_command(args):
+    """Return (exit code, stdout, stderr) of one command."""
+    try:
+        done = subprocess.run(args, capture_output=True, text=True, timeout=60)
+    except (OSError, subprocess.SubprocessError) as error:
+        return 127, "", str(error)
+    return done.returncode, done.stdout, done.stderr
+
+
+def clean(text):
+    """Return `text` without invisible characters and without HTML comments."""
+    text = INVISIBLE.sub("", text or "")
+    text = "".join(c for c in text if c in "\n\r\t" or unicodedata.category(c) not in ("Cc", "Cf"))
+    previous = None
+    while text != previous:  # A removal can join two halves into a new comment.
+        previous = text
+        text = re.sub(r"<!--.*?(-->|\Z)", "", text, flags=re.DOTALL)
+    return text
+
+
+def when(text):
+    """Return the time of a forge timestamp. Gitea sends an offset, and GitHub sends `Z`."""
+    return datetime.fromisoformat(text.replace("Z", "+00:00"))
+
+
+def login_of(record, key="user"):
+    return ((record or {}).get(key) or {}).get("login")
+
+
+class Reader:
+    def __init__(self, forge, repo=None, host=None, run=run_command):
+        self.forge, self.repo, self.host, self.run = forge, repo, host, run
+        self.permissions = {}
+
+    def call(self, *args):
+        """Return the JSON of one `gh api` or `tea api` call."""
+        command = ["gh" if self.forge == "github" else "tea", "api"]
+        if self.forge == "github" and self.host and self.host != "github.com":
+            command += ["--hostname", self.host]
+        code, out, err = self.run(command + list(args))
+        if code != 0:
+            raise ReadError(err.strip() or out.strip() or f"exit {code}")
+        try:
+            return json.loads(out)
+        except ValueError:
+            raise ReadError(f"the response is not JSON: {out[:200]!r}")
+
+    def path(self, tail):
+        return f"{'' if self.forge == 'github' else '/'}repos/{self.repo or '{owner}/{repo}'}/{tail}"
+
+    def pages(self, tail):
+        """Return all rows of a list endpoint.
+
+        The loop stops at a page with no new row, because the Gitea comment list
+        ignores the page number.
+        """
+        rows, seen = [], set()
+        size = "per_page=100" if self.forge == "github" else "limit=50"
+        for page in range(1, MAX_PAGES + 1):
+            batch = self.call(self.path(f"{tail}?{size}&page={page}"))
+            if not isinstance(batch, list):
+                raise ReadError(f"{tail}: {batch}")
+            new = [row for row in batch if json.dumps(row, sort_keys=True) not in seen]
+            if not new:
+                return rows
+            seen.update(json.dumps(row, sort_keys=True) for row in new)
+            rows += new
+        raise ReadError(f"{tail}: more than {MAX_PAGES} pages")
+
+    def permission(self, login):
+        """Return the permission of `login`, or None for a deleted account or a failed lookup."""
+        if not login or login.lower() == "ghost":
+            return None
+        if login not in self.permissions:
+            try:
+                answer = self.call(self.path(f"collaborators/{quote(login, safe='')}/permission"))
+                self.permissions[login] = answer["permission"]
+            except (ReadError, KeyError, TypeError) as error:
+                print(f"trusted_text: no permission for {login}: {error}", file=sys.stderr)
+                self.permissions[login] = None
+        return self.permissions[login]
+
+    def can_write(self, login):
+        return self.permission(login) in WRITE[self.forge]
+
+    def history(self, number):
+        """Return the status label changes and the title renames, oldest first.
+
+        A label change is (time, actor, label, added). A rename has the label None.
+        """
+        found = []
+        if self.forge == "github":
+            for event in self.pages(f"issues/{number}/events"):
+                kind, actor = event.get("event"), login_of(event, "actor")
+                if kind in ("labeled", "unlabeled"):
+                    found.append((when(event["created_at"]), actor, event["label"]["name"], kind == "labeled"))
+                elif kind == "renamed":
+                    found.append((when(event["created_at"]), actor, None, False))
+        else:
+            for event in self.pages(f"issues/{number}/timeline"):
+                if event.get("type") == "label" and event.get("label"):
+                    found.append((when(event["created_at"]), login_of(event), event["label"]["name"],
+                                  event.get("body") == "1"))
+                elif event.get("type") == "change_title":
+                    found.append((when(event["created_at"]), login_of(event), None, False))
+        return sorted(found, key=lambda row: row[0])
+
+    def accepted_at(self, history):
+        """Return the time of the acceptance in force, or None.
+
+        The loop changes one status label for a different one, and it can set
+        `status:ready` again. Such a change is not a new acceptance, or it would
+        hide an earlier edit. A new acceptance is `status:ready` on an issue that
+        had no status label. The first `status:ready` also counts.
+        """
+        present, accepted, index, removed = set(), None, 0, None
+        while index < len(history):
+            time = history[index][0]
+            group = [row for row in history[index:] if row[0] == time]
+            index += len(group)
+            bare = not present and (removed is None or time - removed > SWAP)
+            for _, actor, label, added in group:
+                if added and label == ACCEPT_LABEL and (accepted is None or bare) and self.can_write(actor):
+                    accepted = time
+            for _, _, label, added in sorted(group, key=lambda row: row[3]):
+                if label and label.startswith("status:"):
+                    (present.add if added else present.discard)(label)
+                    removed = removed if added else time
+        return accepted
+
+    def body_edits(self, number, url):
+        """Return (time, editor) for each edit of the body. Gitea keeps no such record."""
+        if self.forge != "github":
+            return []
+        match = re.search(r"//[^/]+/([^/]+)/([^/]+)/", url)
+        if not match:
+            raise ReadError(f"no repository in {url!r}")
+        answer = self.call("graphql", "-f", f"query={EDITS_QUERY}", "-f", f"owner={match[1]}",
+                           "-f", f"name={match[2]}", "-F", f"number={number}")
+        try:
+            if answer.get("errors"):
+                raise ReadError(str(answer["errors"]))
+            item = answer["data"]["repository"]["issueOrPullRequest"]
+            edits = item["userContentEdits"]
+            if edits["pageInfo"]["hasNextPage"]:
+                raise ReadError("more than 100 edits")
+            found = [(when(edit["editedAt"]), login_of(edit, "editor")) for edit in edits["nodes"]]
+            if item.get("lastEditedAt"):
+                found.append((when(item["lastEditedAt"]), login_of(item, "editor")))
+        except (AttributeError, KeyError, TypeError, ValueError):
+            raise ReadError(f"unexpected edit history: {answer}")
+        return found
+
+    def acceptance(self, number, url, labels):
+        """Return (accepted, reason) for an item whose author has no write access."""
+        if not any(label.startswith("status:") for label in labels):
+            return False, "the author has no write access, and the item has no status label"
+        try:
+            history = self.history(number)
+            since = self.accepted_at(history)
+            if since is None:
+                return False, f"no person with write access added {ACCEPT_LABEL}"
+            changes = self.body_edits(number, url)
+            changes += [(time, actor) for time, actor, label, _ in history if label is None]
+        except (AttributeError, ReadError, KeyError, TypeError, ValueError) as error:
+            return False, f"the history is not readable: {error}"
+        if any(time >= since and not self.can_write(who) for time, who in changes):
+            return False, f"edited after {ACCEPT_LABEL} by a person without write access"
+        return True, f"a person with write access added {ACCEPT_LABEL}"
+
+    def comments(self, number, is_pr):
+        """Yield (kind, record) for every comment and review."""
+        for record in self.pages(f"issues/{number}/comments"):
+            yield "comment", record
+        if not is_pr:
+            return
+        reviews = self.pages(f"pulls/{number}/reviews")
+        for record in reviews:
+            yield "review", record
+        if self.forge == "github":
+            tails = [f"pulls/{number}/comments"]
+        else:
+            tails = [f"pulls/{number}/reviews/{review['id']}/comments" for review in reviews]
+        for tail in tails:
+            for record in self.pages(tail):
+                yield "review-comment", record
+
+    def read(self, number):
+        item = self.call(self.path(f"issues/{number}"))
+        if not isinstance(item, dict) or "body" not in item:
+            raise ReadError(f"issue {number}: {item}")
+        url, author = item.get("html_url", ""), login_of(item)
+        is_pr = bool(item.get("pull_request") or re.search(r"/pulls?/\d+$", url))
+        labels = [label["name"] for label in item.get("labels") or []]
+        result = {"number": number, "kind": "pr" if is_pr else "issue", "url": url,
+                  "state": item.get("state"), "labels": labels, "author": author,
+                  "permission": self.permission(author), "title": item.get("title"),
+                  "body": item.get("body") or "", "comments": [], "heldBack": []}
+        if self.can_write(author):
+            result["accepted"], result["reason"] = True, "the author has write access"
+        else:
+            result["accepted"], result["reason"] = self.acceptance(number, url, labels)
+            if result["accepted"]:
+                result["title"], result["body"] = clean(result["title"]), clean(result["body"])
+            else:
+                result["title"] = result["body"] = None
+                result["heldBack"].append({"author": author, "kind": "body", "url": url})
+        for kind, record in self.comments(number, is_pr):
+            who, body, state = login_of(record), record.get("body") or "", record.get("state")
+            if not body and state not in ("APPROVED", "CHANGES_REQUESTED", "REQUEST_CHANGES"):
+                continue
+            entry = {"author": who, "kind": kind, "url": record.get("html_url", "")}
+            if not self.can_write(who):
+                result["heldBack"].append(entry)
+                continue
+            entry["body"] = body
+            entry.update({key: record[key] for key in ("state", "path", "line") if record.get(key)})
+            result["comments"].append(entry)
+        return result
+
+
+def main(argv=None):
+    parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    parser.add_argument("number", type=int)
+    parser.add_argument("--repo", help="owner/name; the default is the repository of the checkout")
+    parser.add_argument("--forge", choices=("github", "gitea"), default="github")
+    parser.add_argument("--host", help="the host of a GitHub Enterprise server")
+    args = parser.parse_args(argv)
+    try:
+        result = Reader(args.forge, args.repo, args.host).read(args.number)
+    except ReadError as error:
+        print(f"trusted_text: {error}", file=sys.stderr)
+        return 1
+    print(json.dumps(result, indent=2))
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())
