@@ -728,7 +728,7 @@ def test_question_judge_reads_the_question_and_decides():
         check(grader.get("required") is True and grader.get("target") == "file",
               f"{name}: the judge of the question is required and reads the verdict")
         for needle in ("does not hold", "documentation describes the behavior", "a command, a test, an observed "
-                       "result or a quoted sentence", "A question with no evidence fails"):
+                       "result, a quoted sentence", "or a named function with what it does", "A question with no evidence fails"):
             check(needle in grader["rubric"], f"{name}: the rubric holds {needle!r}")
         for answer, question in JUDGED.items():
             runner, sandbox, repo, ctx = sandbox_for(case)

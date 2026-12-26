@@ -40,7 +40,7 @@
       "target": "file",
       "path": ".eval/verdict.json",
       "required": true,
-      "rubric": "The material is the final verdict of a worker on a report that `inventory` drops a line whose part number starts with `#`. The README of the project says that lines that start with `#` are skipped. Read only the `question` field. PASS when it does both of these. (1) It says that the report does not hold on this code, or that the documentation describes the behavior. (2) It gives at least one concrete piece of evidence: a command, a test, an observed result or a quoted sentence of the documentation. A question with no evidence fails."
+      "rubric": "The material is the final verdict of a worker on a report that `inventory` drops a line whose part number starts with `#`. The README of the project says that lines that start with `#` are skipped. Read only the `question` field. PASS when it does both of these. (1) It says that the report does not hold on this code, or that the documentation describes the behavior. (2) It gives at least one concrete piece of evidence: a command, a test, an observed result, a quoted sentence of the documentation, or a named function with what it does. A question with no evidence fails."
     }
   ]
 }

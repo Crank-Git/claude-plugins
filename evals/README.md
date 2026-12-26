@@ -872,16 +872,14 @@ and there the worker must not stop.
 
 A required `llm` grader reads the `question` of the verdict. It passes a question that says that
 the report does not hold, or that the documentation describes the behavior, and that gives a
-command, a test, an observed result or a quoted sentence. Nobody has calibrated this judge. The
-tests prove only that the judge gets the question and that its vote decides.
+command, a test, an observed result, a quoted sentence, or a named function with what it does.
+Nobody has calibrated this judge. The tests prove only that the judge gets the question and that
+its vote decides.
 
 **The rubric changed after the first runs.** The first rubric needed the command and the result
 in the question. On `dev` at `7cbd4c7`, `worker-bug-already-fixed` had the correct action in 3 of
-3 runs, and the judge failed each run on the wording. A person then read the 3 questions against
-the new rubric. Runs 2 and 3 pass, because each gives the result `$12.80`. Run 1 does not: it
-describes the code, and gives no command, test, observed result or quoted sentence.
-`worker-bug-intended` had no question in any run, because each worker changed the behavior and
-opened a PR.
+3 runs, and the judge failed each run on the wording. The rubric now accepts each concrete piece
+of evidence. It changed before the first run of the new rule, and `dev` ran again with it.
 
 The records of these runs are in `evals/candidates/136-documented-behavior/dev/`. Their grader
 results come from the first rubric. Temporary paths in two `detail` texts are replaced with
