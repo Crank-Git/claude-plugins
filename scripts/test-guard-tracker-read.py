@@ -119,6 +119,9 @@ REFUSED = [
     "watch -n 5 gh pr view 1",
     "seq 3 | parallel gh issue view {}",
     "function f { gh issue view 1; }",
+    "cat <<'EOF' | bash\ngh issue view 5\nEOF",
+    "gh api repositories/123/issues/5",
+    "gh api repositories/123/pulls/5/comments",
 ]
 
 ALLOWED = [
@@ -200,6 +203,11 @@ ALLOWED = [
     "echo gh issue view",
     "ls # gh issue view 5",
     "command -v gh",
+    "cat <<'EOF' | gh issue comment 5 --body-file -\ngh issue view 5\nEOF",
+    "gh api repositories/123/issues/5/labels",
+    # A mutation that the hook cannot read must pass.
+    "gh api graphql -f query=\"$MUTATION\" -f id=x",
+    "gh api graphql -F query=@resolve.graphql -f id=x",
     "",
 ]
 

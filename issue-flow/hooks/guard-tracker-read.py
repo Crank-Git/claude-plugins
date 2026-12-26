@@ -14,8 +14,14 @@ quoted argument of a different command. It works only in a repository that has
 in `.claude/settings.json` and start a new session.
 
 An internal fault allows the call. The guard stops the usual direct read. It is not
-a sandbox: it does not see a call inside a script file, a program that a variable
-names, or an MCP tool.
+a sandbox. It does not see:
+
+- a call inside a script file;
+- a program that a variable names (`GH=gh; $GH issue view 5`);
+- an endpoint whose `repos/` part is in a variable (`gh api $R/issues/5`);
+- a GraphQL query from a variable or a file (`query="$Q"`, `query=@<file>`, `--input`),
+  because it can be a mutation;
+- an MCP tool.
 
 Command help, checked with gh 2.88.1 and tea 0.15.1: `gh api` and `tea api` use
 GET, and use POST when the call has a field or a body and no `-X`.
@@ -128,7 +134,10 @@ class Shell:
                     break
                 lines.append(line)
             body = "\n".join(lines)
-            if os.path.basename(" ".join(program_words(words)[:1])) in SHELLS:
+            # The command of the here-document, and each command that its output is piped to.
+            line = next((line for line in self.pipelines if any(part is words for part in line)), [words])
+            after = line[next((at for at, part in enumerate(line) if part is words), 0):]
+            if any(os.path.basename(" ".join(program_words(part)[:1])) in SHELLS for part in after):
                 self.nested(body)
             elif not quoted:
                 inner = Shell(body)
@@ -392,7 +401,7 @@ def api_read(forge, endpoint, flags, piped):
     # The event feeds of a repository hold whole issues and comments.
     feed = re.search(r"(?:^|/)repos/(?:[^/]+/){1,2}(?:issues/)?events(?:/\d+)?$", path)
     if not feed and path != "search/issues" and not path.endswith("/issues/search"):
-        match = re.search(r"(?:^|/)repos/.+?/(?:issues|pulls)(/.*)?$", path)
+        match = re.search(r"(?:^|/)(?:repos/.+?|repositories/[^/]+)/(?:issues|pulls)(/.*)?$", path)
         if not match:
             return False
         # A different last part, for example `labels` or `files`, holds no text.

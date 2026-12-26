@@ -125,8 +125,9 @@ both `status:in-review` and `status:batched` still answers the search for work a
 review, forever. Measured twice in live runs, on every member of two separate batches.
 Whenever you add a `status:` label, name the one you are removing in the same call.
 
-**`forge.issue.view` gives state and labels only.** It never gives the body or the comments:
-read text with [`forge.text.read`](#trusted-text). To change a body, see
+**Use `forge.issue.view` and `forge.pr.view` for state and labels, never for text.** The
+`gh` and `tea` forms give no body and no comments. The MCP tools `issue_read` and
+`pull_request_read` can return them, so do not read text from their results. Read text with [`forge.text.read`](#trusted-text). To change a body, see
 [*Edit a body*](#edit-a-body).
 
 **`forge.issue.view` reads one issue, not the whole tracker.** `tea api
@@ -340,10 +341,19 @@ the reviews of an issue or a pull request. These are the forms:
   `comments` field.
 
 It allows reads of metadata, each write, and the script. It also allows a GET whose `jq`
-filter names metadata fields only, because Gitea has no field selection. It does not see
-a call inside a script file, and it does not cover the MCP tools that read issues: the
-rule above still applies to them. `ISSUE_FLOW_READ_GUARD=off` in the `env` of
-`.claude/settings.json` turns it off.
+filter names metadata fields only, because Gitea has no field selection.
+`ISSUE_FLOW_READ_GUARD=off` in the `env` of `.claude/settings.json` turns it off.
+
+The guard is not a sandbox. The rule above also applies to these forms, which it does not
+see:
+
+- a call inside a script file;
+- a program that a variable names (`GH=gh; $GH issue view 5`);
+- an endpoint whose `repos/` part is in a variable (`R=repos/o/r; gh api $R/issues/5`, or
+  `gh api "$BASE/issues/5"`);
+- a GraphQL query from a variable or a file (`-f query="$Q"`, `-F query=@q.graphql`,
+  `--input q.json`), because it can be a mutation;
+- the MCP tools that read issues and pull requests.
 
 #### Edit a body
 
