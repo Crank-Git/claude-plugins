@@ -314,7 +314,8 @@ Always pass `--forge` with the type of the `forge` block. Without it, the script
 above stay for state, labels and mergeability. There is no MCP form of this operation: on
 the MCP interface the script still needs `gh` or `tea`, and without one no text is read.
 On GitHub Enterprise, the script takes the host from the Git remote that names the
-repository. Add `--host <host>` when no remote names it, or when its remotes have different hosts.
+repository. One accepted exception needs an additional step: when no remote names it, or when
+its remotes have different hosts, pass `--host <host>` or set `GH_HOST`.
 
 The permission of a login, one endpoint for each forge:
 

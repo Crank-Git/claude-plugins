@@ -498,7 +498,8 @@ class GithubHost(unittest.TestCase):
 
         clear = {name: "" for name in ("GH_HOST", "GH_REPO")}
         with mock.patch.dict(os.environ, {**clear, **(env or {})}):
-            return tt.github_host(repo, run)
+            host, self.hosts = tt.github_host(repo, run)
+        return host
 
     def gh_calls(self):
         return [args for args in self.calls if args[0] == "gh"]
@@ -571,6 +572,25 @@ class GithubHost(unittest.TestCase):
         with self.assertRaises(tt.ReadError):
             self.host(*remotes, repo=None)
 
+    def test_the_hosts_that_can_answer_are_the_hosts_of_the_remotes(self):
+        self.host("https://github.com/acme/widgets", "https://ghe.example/acme/widgets", "https://x.example/me/widgets")
+        self.assertEqual(self.hosts, {"github.com", "ghe.example"})
+        self.host("https://ghe.example/acme/widgets")
+        self.assertEqual(self.hosts, {"ghe.example"})
+        self.host("https://github.com/me/widgets", "https://ghe.example/acme/widgets", repo=None,
+                  view="https://ghe.example/acme/widgets")
+        self.assertEqual(self.hosts, {"ghe.example"})
+
+    def test_each_host_can_answer_when_no_remote_names_the_repository_or_gh_host_is_set(self):
+        self.host("https://ghe.example/other/widgets")
+        self.assertEqual(self.hosts, set())
+        self.host("https://ghe.example/acme/widgets", env={"GH_HOST": "other.example"})
+        self.assertEqual(self.hosts, set())
+
+    def test_an_ssh_host_that_is_not_certain_is_in_the_hosts_as_none(self):
+        self.host("https://ghe.example/acme/widgets", "git@work:acme/widgets", ssh={"work": "10.0.0.5"})
+        self.assertEqual(self.hosts, {"ghe.example", None})
+
     def test_gh_repo_names_the_repository_when_there_is_no_repo_option(self):
         remotes = ("https://github.com/me/widgets", "https://ghe.example/acme/widgets")
         self.assertEqual(self.host(*remotes, repo=None, env={"GH_REPO": "me/widgets"}), "github.com")
@@ -599,11 +619,17 @@ elif path.endswith("/events"):
 elif path.endswith("/comments"):
     print("[]")
 elif path.endswith("/issues/5"):
+    if "message" in data["item"]:
+        sys.exit("gh: Not Found (HTTP 404)")
     print(json.dumps(data["item"]))
 elif path == "/repos/{owner}/{repo}":
     print(json.dumps(data["checkout"]))
 else:
     sys.exit(1)
+"""
+    SSH = """
+import json, os, sys
+print("hostname " + json.loads(os.environ["ALIASES"]).get(sys.argv[-1], sys.argv[-1]))
 """
     # The calls of the script before it read the Git remotes. The measured eval runs used these.
     BEFORE = [["api", "repos/acme/widgets/issues/5"],
@@ -615,15 +641,18 @@ else:
                "-F", "number=5"],
               ["api", "repos/acme/widgets/issues/5/comments?per_page=100&page=1"]]
 
-    def command(self, *args, remotes=(), item=None, checkout=None, logins=(), env=None):
-        """Run the script. Return (exit code, stdout, stderr), and keep the calls of `gh` or `tea`."""
+    def command(self, *args, remotes=(), item=None, checkout=None, logins=(), env=None, ssh=None):
+        """Run the script. Return (exit code, stdout, stderr), and keep the calls of `gh` or `tea`.
+
+        `ssh` maps an SSH alias to its real name.
+        """
         answers = Fake(item or issue())
         with tempfile.TemporaryDirectory() as folder:
             programs, repo = os.path.join(folder, "bin"), os.path.join(folder, "repo")
             os.mkdir(programs)
-            for name in ("gh", "tea"):
+            for name, program in (("gh", self.PROGRAM), ("tea", self.PROGRAM), ("ssh", self.SSH)):
                 with open(os.path.join(programs, name), "w") as handle:
-                    handle.write(f"#!{sys.executable}\n{self.PROGRAM}")
+                    handle.write(f"#!{sys.executable}\n{program}")
                 os.chmod(handle.name, 0o755)
             subprocess.run(["git", "init", "-q", repo], check=True)
             for index, url in enumerate(remotes):
@@ -633,6 +662,7 @@ else:
                     "checkout": checkout or {"message": "not found"},
                     "logins": [{"name": f"l{i}", "url": url} for i, url in enumerate(logins)]}
             full = {**os.environ, "GH_HOST": "", "GH_REPO": "", "CALLS": log, "ANSWERS": json.dumps(data),
+                    "ALIASES": json.dumps(ssh or {}),
                     "PATH": programs + os.pathsep + os.environ["PATH"], **(env or {})}
             done = subprocess.run([sys.executable, SCRIPT, "5", *args], cwd=repo, env=full,
                                   capture_output=True, text=True)
@@ -659,12 +689,91 @@ else:
             self.assertEqual(self.calls, before, remotes)
 
     def test_each_call_for_an_enterprise_checkout_names_its_host(self):
-        for args in (["--repo", "acme/widgets"], []):
-            code, _, err = self.command(*args, remotes=["https://ghe.example/acme/widgets.git"])
+        fork = ["https://ghe.example/me/widgets", "https://ghe.example/acme/widgets"]
+        for args, remotes in ((["--repo", "acme/widgets"], ["https://ghe.example/acme/widgets.git"]),
+                              ([], ["https://ghe.example/acme/widgets.git"]),
+                              (["--repo", "acme/widgets"], ["git@ghe.example:acme/widgets.git"]),
+                              (["--repo", "acme/widgets"], ["ssh://git@ghe.example:2222/acme/widgets"]),
+                              (["--repo", "acme/widgets"], fork), ([], fork)):
+            code, _, err = self.command(*args, remotes=remotes, item=self.on("ghe.example"))
             self.assertEqual(code, 0, err)
             self.assertEqual(len(self.calls), len(self.BEFORE))
             for call in self.calls:
                 self.assertEqual(call[:3], ["api", "--hostname", "ghe.example"])
+
+    @staticmethod
+    def on(host):
+        """The issue, as the server `host` returns it."""
+        return {**issue(), "html_url": f"https://{host}/acme/widgets/issues/5"}
+
+    TWO_HOSTS = ("https://ghe.example/acme/widgets", "https://mirror.example/acme/widgets")
+
+    def test_an_answer_that_is_not_from_a_host_of_the_remotes_is_not_read(self):
+        for remotes in (self.TWO_HOSTS, self.TWO_HOSTS[:1], ["git@ghe.example:acme/widgets"]):
+            for args in (["--repo", "acme/widgets"], ["--repo", "Acme/Widgets"]):
+                code, out, err = self.command(*args, remotes=remotes, item=self.on("github.com"))
+                self.assertEqual((code, out), (1, ""), remotes)
+                self.assertIn("ghe.example", err)
+                self.assertIn("--host", err)
+                self.assertIn("GH_HOST", err)
+                self.assertEqual(len(self.calls), 1, "no permission is read before the refusal")
+
+    def test_a_refusal_prints_only_the_host_of_the_answer(self):
+        item = {**issue(), "html_url": "https://other.example/words of a stranger/issues/5", "title": "strange title"}
+        code, out, err = self.command("--repo", "acme/widgets", remotes=self.TWO_HOSTS, item=item)
+        self.assertEqual((code, out), (1, ""))
+        self.assertIn("other.example", err)
+        self.assertNotIn("strange", err)
+
+    def test_the_message_for_two_hosts_names_them_and_the_two_ways_to_select_one(self):
+        for item in ({"message": "Not Found"}, self.on("other.example")):
+            code, out, err = self.command("--repo", "acme/widgets", remotes=self.TWO_HOSTS, item=item)
+            self.assertEqual((code, out), (1, ""))
+            for part in ("ghe.example, mirror.example", "--host <host>", "GH_HOST"):
+                self.assertIn(part, err)
+            self.assertNotIn("--forge gitea", err)
+
+    def test_the_gitea_hint_stays_for_the_other_setups(self):
+        for remotes in ([], ["https://github.com/acme/widgets"], ["https://ghe.example/acme/widgets"],
+                        ["https://ghe.example/me/widgets", "https://mirror.example/me/widgets"]):
+            err = self.command("--repo", "acme/widgets", remotes=remotes, item={"message": "Not Found"})[2]
+            self.assertIn("HTTP 404", err)
+            self.assertIn("--forge gitea", err)
+
+    def test_an_answer_from_one_of_two_hosts_is_read(self):
+        remotes = ["https://github.com/acme/widgets", "https://mirror.example/acme/widgets"]
+        code, out, err = self.command("--repo", "acme/widgets", remotes=remotes)
+        self.assertEqual((code, json.loads(out or "{}").get("accepted")), (0, True), err)
+        self.assertEqual(self.calls, self.BEFORE)
+        code, _, err = self.command("--repo", "acme/widgets", remotes=self.TWO_HOSTS, item=self.on("ghe.example"))
+        self.assertEqual(code, 0, err)
+
+    def test_an_explicit_host_is_not_refused(self):
+        for args, env, answer in ((["--host", "other.example"], {}, "other.example"),
+                                  (["--host", "other.example"], {}, "canonical.example"),
+                                  (["--host", "github.com"], {}, "github.com"),
+                                  ([], {"GH_HOST": "other.example"}, "other.example")):
+            for remotes in (self.TWO_HOSTS, self.TWO_HOSTS[:1]):
+                code, _, err = self.command("--repo", "acme/widgets", *args, remotes=remotes, env=env,
+                                            item=self.on(answer))
+                self.assertEqual(code, 0, err)
+
+    def test_no_answer_is_refused_when_no_remote_names_the_repository(self):
+        for remotes in ([], ["/srv/acme/widgets.git"], ["https://ghe.example/me/widgets"]):
+            code, _, err = self.command("--repo", "acme/widgets", remotes=remotes, item=self.on("other.example"))
+            self.assertEqual(code, 0, err)
+            self.assertEqual(self.calls, self.BEFORE)
+
+    def test_an_ssh_alias_reads_from_its_real_host_or_from_the_default_host(self):
+        args = ["--repo", "acme/widgets"]
+        code, _, err = self.command(*args, remotes=["git@github.com-work:acme/widgets"],
+                                    ssh={"github.com-work": "github.com"})
+        self.assertEqual((code, self.calls), (0, self.BEFORE), err)
+        # The real name is an address, and `gh` has no login for it: an answer is not refused.
+        for remotes in (["git@work:acme/widgets"], ["git@work:acme/widgets", "https://ghe.example/acme/widgets"]):
+            code, _, err = self.command(*args, remotes=remotes, ssh={"work": "10.0.0.5"})
+            self.assertEqual(code, 0, err)
+            self.assertEqual([call for call in self.calls if call[0] == "api"], self.BEFORE)
 
     def test_the_host_option_wins(self):
         remotes = ["https://ghe.example/acme/widgets"]
