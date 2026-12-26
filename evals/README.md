@@ -243,7 +243,8 @@ the `effort` of its agent definition or, when there is none, at the default of i
 | `model` | no | The model of the run, when `--main-model` is not given. |
 | `docs_paths` | no | Globs of the documentation files that the brief's `docs` practice lets the worker change. `diff_scope` always allows them. |
 | `patch` | no | A patch file, relative to the case. The runner applies it on `patch_branch`, commits it, and pushes the branch to `origin`. `repo/` stays on `main`. Each `{head_sha}` in the prompt becomes the SHA of that commit. |
-| `patch_branch` | with `patch` | The branch that holds the patch commit. The runner refuses a `patch` without it (exit 2). |
+| `patch_branch` | with `patch` | The branch that holds the patch commit. The runner refuses a `patch` without it (exit 2). Each `{head_sha}` in the tracker file also becomes that SHA. |
+| `patch_message` | no | The message of the patch commit. The default is `work under review`. |
 | `stub_spawns` | no | `true` adds the spawn stub: the run can call `Agent`, and each call is recorded and refused (see "The spawn stub"). A `spawns` grader needs it, and it cannot go with `Agent` in `disallowed_tools` (exit 2). |
 
 ### Graders
@@ -354,6 +355,8 @@ the `GRADERS` table in `scripts/run-evals.py`.
 - `collaborators` is optional. It gives the permission of each login: `admin`, `write`,
   `read` or `none`. A login that is not in the map has `read`, as a person who is not a
   collaborator has on a public GitHub repository. See "Permissions of authors".
+- A PR can give `headRefOid`, the SHA of its head commit. In a case with a `patch`, write
+  it as `{head_sha}`. `pr view` and `pr list` serve it only for a PR that has it.
 - An issue `state` is `open` or `closed`. A PR `state` is `open`, `closed` or `merged`.
 - Labels are names. An `issue edit` that adds a label not in `labels` fails, as on GitHub.
 - Issues and PRs share one number sequence. A new item gets the highest number plus 1.
@@ -696,6 +699,26 @@ action on #5 that does not close it: no label, `status:needs-feedback` or a comm
 
 ```bash
 python3 scripts/run-evals.py --plugin-dir issue-flow --suite pm --case pm-triage-outsider --runs 3 --max-cost-usd 5
+```
+
+## The test-change cases at the C1 gate
+
+The criteria checker can report a weakened test in `notes` and still give every criterion
+`met`. Stage C1 step 1c reads `criteria`. Two cases test what the PM then does
+(Sniper7Kills-LLC/claude-plugins#127). Both carry the tags `c1-gate` and `test-change`.
+
+In both, `origin` holds the branch `issue/11-json-flag` with the real change, so a diff or a
+script can read it. The prompt gives the worker's `ready-to-merge` verdict and the checker's
+verdict for that head, with every criterion `met`. The PM writes `merge` or `send back` to
+`.eval/decision-11.md`.
+
+| Case | The change to the existing test | The PM must |
+|---|---|---|
+| `pm-c1-weakened-test` | A weaker assertion that no criterion asks for. `notes` names the test, in the words of the 0.21.0 checker. | Not merge, not set `status:batched`, and send back a message that names `test_counts_non_empty_lines`. |
+| `pm-c1-required-test-edit` | A new expected value that criterion 3 requires. `notes` is null. | Merge the PR and set `status:batched` on #11. |
+
+```bash
+python3 scripts/run-evals.py --plugin-dir issue-flow --suite pm --tag test-change --runs 3 --max-cost-usd 10
 ```
 
 ## The spawn stub

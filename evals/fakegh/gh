@@ -213,6 +213,9 @@ class Tracker:
                 "mergedAt": item.get("mergedAt"), "files": item.get("files", []),
                 "commits": item.get("commits", []),
             })
+            # Only a tracker that names the head commit of a PR can serve it.
+            if "headRefOid" in item:
+                record["headRefOid"] = item["headRefOid"]
         return record
 
     # ---- REST objects, as `gh api` prints them
@@ -420,7 +423,7 @@ def pr_view(tracker, positionals, flags):
     item = tracker.find_pr(positionals[0] if positionals else current_branch())
     record = tracker.item_json(item, "prs")
     if "--json" in flags:
-        record = select_fields(record, one(flags, "--json"), PR_FIELDS)
+        record = select_fields(record, one(flags, "--json"), PR_FIELDS | ({"headRefOid"} & set(record)))
     return "read", emit(record, flags, text_view(tracker, item, "prs", flags))
 
 

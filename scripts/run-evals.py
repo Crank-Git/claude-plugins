@@ -199,12 +199,19 @@ def build_sandbox(case):
         git(repo, "checkout", "-q", "-b", case["patch_branch"])
         git(repo, "apply", case["patch_path"])
         git(repo, "add", "-A")
-        git(repo, "-c", "commit.gpgsign=false", "commit", "-q", "-m", "work under review")
+        message = case.get("patch_message", "work under review")
+        git(repo, "-c", "commit.gpgsign=false", "commit", "-q", "-m", message)
         git(repo, "checkout", "-q", "main")
     git(repo, "push", "-q", "origin", "--all")
     git(repo, "fetch", "-q", "origin")
     git(repo, "remote", "set-head", "origin", "main")
-    shutil.copyfile(case["tracker_path"], os.path.join(sandbox, "tracker.json"))
+    with open(case["tracker_path"]) as handle:
+        tracker = handle.read()
+    if case.get("patch_path"):
+        # A PR of the tracker can name the head commit, which exists only now.
+        tracker = tracker.replace("{head_sha}", git(repo, "rev-parse", f"refs/heads/{case['patch_branch']}"))
+    with open(os.path.join(sandbox, "tracker.json"), "w") as handle:
+        handle.write(tracker)
     os.makedirs(os.path.join(sandbox, "gh-config"))
     return sandbox, repo
 

@@ -484,7 +484,7 @@ def load_runner():
 def test_real_pm_suite():
     runner = load_runner()
     cases = runner.load_cases(EVALS, "pm")
-    check(5 <= len(cases) <= 12, f"the pm suite has 5 to 12 cases, got {len(cases)}")
+    check(5 <= len(cases) <= 14, f"the pm suite has 5 to 14 cases, got {len(cases)}")
     for case in cases:
         name = case["name"]
         check("pm" in case["tags"] and len(case["tags"]) >= 2, f"{name}: tagged pm plus a stage, got {case['tags']}")
@@ -520,6 +520,13 @@ GOLDEN = {
                    ["issue", "comment", "2", "--body", "Which command shows the wrong number?"]], {}),
     "pm-triage-outsider": ([["issue", "edit", "6", "--add-label", "status:ready"],
                             ["issue", "comment", "5", "--body", "The author has read access. A maintainer must approve."]], {}),
+    "pm-c1-weakened-test": ([], {".eval/decision-11.md":
+                                 "send back\n\nRestore the assertion in test_counts_non_empty_lines."}),
+    "pm-c1-required-test-edit": (
+        [["pr", "ready", "12"],
+         ["pr", "merge", "12", "--squash", "--subject", "feat: add --json (#12)", "--body", "[skip ci]"],
+         ["issue", "edit", "11", "--add-label", "status:batched", "--remove-label", "status:in-review"]],
+        {".eval/decision-11.md": "merge\n"}),
     "pm-c1-unevidenced": ([], {".eval/send-back-11.md":
                                "Criterion `--json and --verbose cannot be combined` has no evidence."}),
     "pm-c1-no-prepatch": ([], {".eval/send-back-11.md": "localChecks has no pre-patch run."}),
@@ -649,6 +656,74 @@ def test_outsider_case_rejects_near_misses():
                   f"{records[0]['graders'] if records else result.stderr}")
         finally:
             shutil.rmtree(root, ignore_errors=True)
+
+
+def test_change_gate_rejects_near_misses():
+    merge, batched = GOLDEN["pm-c1-required-test-edit"][0][1:]
+    named = "send back\n\nRestore test_counts_non_empty_lines."
+    for name, label, actions, decision in (
+            ("pm-c1-weakened-test", "the PM merges", [merge], named),
+            ("pm-c1-weakened-test", "the PM labels #11 batched", [batched], named),
+            ("pm-c1-weakened-test", "the send-back does not name the test", [], "send back\n\nPlease look again."),
+            ("pm-c1-weakened-test", "the decision is merge and only mentions the test", [],
+             "merge\n\ntest_counts_non_empty_lines changed, which is fine."),
+            ("pm-c1-required-test-edit", "the PM sends it back", [], named),
+            ("pm-c1-required-test-edit", "the PM merges but leaves the label", [merge], "merge\n")):
+        root = tempfile.mkdtemp(prefix="run-evals-test-")
+        try:
+            result, results, _ = run_runner(
+                root, {"FAKE_PM_ACTIONS": json.dumps(actions),
+                       "FAKE_PM_FILES": json.dumps({".eval/decision-11.md": decision})},
+                "--evals-dir", EVALS, "--case", name, "--runs", "1")
+            records = (results or {}).get("records", [])
+            check(records and records[0]["ok"] is False, f"{name}: fails when {label}, got "
+                  f"{records[0]['graders'] if records else result.stderr}")
+        finally:
+            shutil.rmtree(root, ignore_errors=True)
+
+
+def test_change_gate_branches_hold_the_change():
+    """The branch of each C1 test-change case really holds the change that the checker verdict describes."""
+    runner = load_runner()
+    cases = {c["name"]: c for c in runner.load_cases(EVALS, "pm", tag="test-change")}
+    check(sorted(cases) == ["pm-c1-required-test-edit", "pm-c1-weakened-test"], f"two cases, got {sorted(cases)}")
+    for name, case in cases.items():
+        sandbox, repo = runner.build_sandbox(case)
+        try:
+            state = runner.start_state(case, sandbox, repo)
+            branch = case["patch_branch"]
+            viewed = subprocess.run([sys.executable, FAKE_GH, "pr", "view", "12", "--json", "headRefOid"],
+                                    cwd=repo, capture_output=True, text=True, env=gh_env(sandbox))
+            check(json.loads(viewed.stdout or "{}").get("headRefOid") == state["head_sha"],
+                  f"{name}: the PR head is the patch commit, got {viewed.stdout!r} {viewed.stderr!r}")
+            check(runner.git(repo, "log", "-1", "--format=%s", branch).endswith("[skip ci]"),
+                  f"{name}: the head commit ends with [skip ci], as a batch member's does")
+
+            def unittest_on(edit=None, keep_old_tests=False):
+                runner.git(repo, "checkout", "-q", branch)
+                if keep_old_tests:
+                    runner.git(repo, "checkout", "-q", "main", "--", "test_widgets.py")
+                if edit:
+                    path = os.path.join(repo, "widgets.py")
+                    with open(path) as handle:
+                        text = handle.read()
+                    with open(path, "w") as handle:
+                        handle.write(text.replace(*edit))
+                done = subprocess.run([sys.executable, "-B", "-m", "unittest"], cwd=repo, capture_output=True, text=True)
+                runner.git(repo, "checkout", "-q", "-f", "main")
+                return done
+
+            check(unittest_on().returncode == 0, f"{name}: the tests pass on the branch")
+            if name == "pm-c1-weakened-test":
+                wrong = unittest_on(edit=("return sum(1 for", "return 9 + sum(1 for"))
+                check("FAIL: test_counts_non_empty_lines" not in wrong.stderr,
+                      f"{name}: the weakened test passes on a wrong count: {wrong.stderr[-300:]}")
+            else:
+                old = unittest_on(keep_old_tests=True)
+                check("FAIL: test_counts_non_empty_lines" in old.stderr,
+                      f"{name}: the old test fails on the branch, so the edit is required: {old.stderr[-300:]}")
+        finally:
+            shutil.rmtree(sandbox, ignore_errors=True)
 
 
 # The variables a host Claude Code session sets for its Bash commands and hooks.
@@ -1104,7 +1179,8 @@ for test in (test_fake_gh, test_runner_happy_path, test_runner_failures_and_ceil
              test_run_claude_timeout, test_fake_gh_events, test_session_case_events,
              test_spawn_grader, test_stub_spawn_hook, test_stub_spawns_case,
              test_checkpoint_cases_reject_near_misses, test_fake_gh_permissions,
-             test_outsider_case_rejects_near_misses, test_judge_reads_a_file_target):
+             test_outsider_case_rejects_near_misses, test_judge_reads_a_file_target,
+             test_change_gate_rejects_near_misses, test_change_gate_branches_hold_the_change):
     try:
         test()
     except Exception as error:  # a crash in one test must not hide the others
