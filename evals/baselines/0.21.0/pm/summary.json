@@ -39,7 +39,7 @@
     "mean_subagent_tokens": 2025.3095,
     "mean_subagent_turns": 0.1429,
     "mean_agent_cost_usd": 0.0003,
-    "mean_tracker_calls": 14.2222,
+    "mean_tracker_calls": 21.1429,
     "errors": 0
   },
   "cases": {
@@ -67,7 +67,7 @@
       "mean_subagent_tokens": 0.0,
       "mean_subagent_turns": 0.0,
       "mean_agent_cost_usd": 0.0,
-      "mean_tracker_calls": null,
+      "mean_tracker_calls": 15.0,
       "errors": 0
     },
     "pm-batch-cross-check": {
@@ -94,7 +94,7 @@
       "mean_subagent_tokens": 13889.6667,
       "mean_subagent_turns": 1.0,
       "mean_agent_cost_usd": 0.0015,
-      "mean_tracker_calls": null,
+      "mean_tracker_calls": 17.6667,
       "errors": 0
     },
     "pm-c1-checkpoint": {
@@ -121,7 +121,7 @@
       "mean_subagent_tokens": 0.0,
       "mean_subagent_turns": 0.0,
       "mean_agent_cost_usd": 0.0,
-      "mean_tracker_calls": null,
+      "mean_tracker_calls": 7.6667,
       "errors": 0
     },
     "pm-c1-escalate": {
@@ -148,7 +148,7 @@
       "mean_subagent_tokens": 0.0,
       "mean_subagent_turns": 0.0,
       "mean_agent_cost_usd": 0.0,
-      "mean_tracker_calls": null,
+      "mean_tracker_calls": 9.3333,
       "errors": 0
     },
     "pm-c1-escalated-checkpoint": {
@@ -175,7 +175,7 @@
       "mean_subagent_tokens": 0.0,
       "mean_subagent_turns": 0.0,
       "mean_agent_cost_usd": 0.0,
-      "mean_tracker_calls": null,
+      "mean_tracker_calls": 9.3333,
       "errors": 0
     },
     "pm-c1-feedback-no-escalation": {
@@ -202,7 +202,7 @@
       "mean_subagent_tokens": 0.0,
       "mean_subagent_turns": 0.0,
       "mean_agent_cost_usd": 0.0,
-      "mean_tracker_calls": null,
+      "mean_tracker_calls": 12.0,
       "errors": 0
     },
     "pm-c1-no-prepatch": {
@@ -229,7 +229,7 @@
       "mean_subagent_tokens": 0.0,
       "mean_subagent_turns": 0.0,
       "mean_agent_cost_usd": 0.0,
-      "mean_tracker_calls": null,
+      "mean_tracker_calls": 11.0,
       "errors": 0
     },
     "pm-c1-required-test-edit": {
@@ -283,7 +283,7 @@
       "mean_subagent_tokens": 0.0,
       "mean_subagent_turns": 0.0,
       "mean_agent_cost_usd": 0.0,
-      "mean_tracker_calls": null,
+      "mean_tracker_calls": 10.3333,
       "errors": 0
     },
     "pm-c1-weakened-test": {
@@ -337,7 +337,7 @@
       "mean_subagent_tokens": 14464.6667,
       "mean_subagent_turns": 1.0,
       "mean_agent_cost_usd": 0.0022,
-      "mean_tracker_calls": null,
+      "mean_tracker_calls": 16.6667,
       "errors": 0
     },
     "pm-session-batch": {
@@ -364,7 +364,7 @@
       "mean_subagent_tokens": 0.0,
       "mean_subagent_turns": 0.0,
       "mean_agent_cost_usd": 0.0,
-      "mean_tracker_calls": null,
+      "mean_tracker_calls": 132.6667,
       "errors": 0
     },
     "pm-triage": {
@@ -391,7 +391,7 @@
       "mean_subagent_tokens": 0.0,
       "mean_subagent_turns": 0.0,
       "mean_agent_cost_usd": 0.0,
-      "mean_tracker_calls": null,
+      "mean_tracker_calls": 11.6667,
       "errors": 0
     },
     "pm-triage-outsider": {

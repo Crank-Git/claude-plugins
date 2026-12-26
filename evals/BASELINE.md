@@ -232,9 +232,9 @@ earlier graders and judge rubrics. The label checks of the PM cases matched the 
 replaced. `superseded-anchored-graders.json` in `pm/` and in `checker-test-changes/` keeps
 them: 9 PM runs ($4.90) and 10 checker runs ($0.34).
 
-The records of the 11 older cases hold `tracker_calls: null`, because the merge of the
-result directories lost their gh logs. The mean of tracker calls for the `pm/` suite thus
-covers the 3 new cases only. No decision rule reads it.
+The superseded files hold `tracker_calls: null`: the first merge of the PM result
+directories lost the gh logs, and a checker run makes no `gh` call, so it has no log, in the
+kept records too.
 
 ### PM suite
 

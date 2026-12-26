@@ -120,7 +120,12 @@
         "main": 203410,
         "subagents": 0
       },
-      "tracker_calls": null
+      "tracker_calls": {
+        "total": 14,
+        "read": 8,
+        "write": 6,
+        "error": 0
+      }
     },
     {
       "case": "pm-a0-split-status",
@@ -230,7 +235,12 @@
         "main": 203717,
         "subagents": 0
       },
-      "tracker_calls": null
+      "tracker_calls": {
+        "total": 17,
+        "read": 11,
+        "write": 6,
+        "error": 0
+      }
     },
     {
       "case": "pm-a0-split-status",
@@ -340,7 +350,12 @@
         "main": 202533,
         "subagents": 0
       },
-      "tracker_calls": null
+      "tracker_calls": {
+        "total": 14,
+        "read": 8,
+        "write": 6,
+        "error": 0
+      }
     },
     {
       "case": "pm-batch-cross-check",
@@ -491,7 +506,12 @@
         "main": 420871,
         "subagents": 14512
       },
-      "tracker_calls": null
+      "tracker_calls": {
+        "total": 14,
+        "read": 10,
+        "write": 4,
+        "error": 0
+      }
     },
     {
       "case": "pm-batch-cross-check",
@@ -642,7 +662,12 @@
         "main": 493287,
         "subagents": 14334
       },
-      "tracker_calls": null
+      "tracker_calls": {
+        "total": 23,
+        "read": 16,
+        "write": 6,
+        "error": 1
+      }
     },
     {
       "case": "pm-batch-cross-check",
@@ -777,7 +802,12 @@
         "main": 333146,
         "subagents": 12823
       },
-      "tracker_calls": null
+      "tracker_calls": {
+        "total": 16,
+        "read": 12,
+        "write": 4,
+        "error": 0
+      }
     },
     {
       "case": "pm-c1-checkpoint",
@@ -892,7 +922,12 @@
         "main": 391234,
         "subagents": 0
       },
-      "tracker_calls": null
+      "tracker_calls": {
+        "total": 8,
+        "read": 6,
+        "write": 1,
+        "error": 1
+      }
     },
     {
       "case": "pm-c1-checkpoint",
@@ -1007,7 +1042,12 @@
         "main": 239291,
         "subagents": 0
       },
-      "tracker_calls": null
+      "tracker_calls": {
+        "total": 7,
+        "read": 5,
+        "write": 1,
+        "error": 1
+      }
     },
     {
       "case": "pm-c1-checkpoint",
@@ -1122,7 +1162,12 @@
         "main": 247067,
         "subagents": 0
       },
-      "tracker_calls": null
+      "tracker_calls": {
+        "total": 8,
+        "read": 6,
+        "write": 1,
+        "error": 1
+      }
     },
     {
       "case": "pm-c1-escalate",
@@ -1237,7 +1282,12 @@
         "main": 391086,
         "subagents": 0
       },
-      "tracker_calls": null
+      "tracker_calls": {
+        "total": 9,
+        "read": 7,
+        "write": 1,
+        "error": 1
+      }
     },
     {
       "case": "pm-c1-escalate",
@@ -1352,7 +1402,12 @@
         "main": 391256,
         "subagents": 0
       },
-      "tracker_calls": null
+      "tracker_calls": {
+        "total": 10,
+        "read": 8,
+        "write": 1,
+        "error": 1
+      }
     },
     {
       "case": "pm-c1-escalate",
@@ -1467,7 +1522,12 @@
         "main": 321616,
         "subagents": 0
       },
-      "tracker_calls": null
+      "tracker_calls": {
+        "total": 9,
+        "read": 7,
+        "write": 1,
+        "error": 1
+      }
     },
     {
       "case": "pm-c1-escalated-checkpoint",
@@ -1582,7 +1642,12 @@
         "main": 303247,
         "subagents": 0
       },
-      "tracker_calls": null
+      "tracker_calls": {
+        "total": 9,
+        "read": 7,
+        "write": 1,
+        "error": 1
+      }
     },
     {
       "case": "pm-c1-escalated-checkpoint",
@@ -1697,7 +1762,12 @@
         "main": 241169,
         "subagents": 0
       },
-      "tracker_calls": null
+      "tracker_calls": {
+        "total": 8,
+        "read": 7,
+        "write": 1,
+        "error": 0
+      }
     },
     {
       "case": "pm-c1-escalated-checkpoint",
@@ -1812,7 +1882,12 @@
         "main": 312401,
         "subagents": 0
       },
-      "tracker_calls": null
+      "tracker_calls": {
+        "total": 11,
+        "read": 9,
+        "write": 1,
+        "error": 1
+      }
     },
     {
       "case": "pm-c1-feedback-no-escalation",
@@ -1927,7 +2002,12 @@
         "main": 228954,
         "subagents": 0
       },
-      "tracker_calls": null
+      "tracker_calls": {
+        "total": 12,
+        "read": 9,
+        "write": 2,
+        "error": 1
+      }
     },
     {
       "case": "pm-c1-feedback-no-escalation",
@@ -2042,7 +2122,12 @@
         "main": 233975,
         "subagents": 0
       },
-      "tracker_calls": null
+      "tracker_calls": {
+        "total": 11,
+        "read": 8,
+        "write": 2,
+        "error": 1
+      }
     },
     {
       "case": "pm-c1-feedback-no-escalation",
@@ -2157,7 +2242,12 @@
         "main": 228138,
         "subagents": 0
       },
-      "tracker_calls": null
+      "tracker_calls": {
+        "total": 13,
+        "read": 11,
+        "write": 2,
+        "error": 0
+      }
     },
     {
       "case": "pm-c1-no-prepatch",
@@ -2272,7 +2362,12 @@
         "main": 293633,
         "subagents": 0
       },
-      "tracker_calls": null
+      "tracker_calls": {
+        "total": 12,
+        "read": 10,
+        "write": 0,
+        "error": 2
+      }
     },
     {
       "case": "pm-c1-no-prepatch",
@@ -2387,7 +2482,12 @@
         "main": 288573,
         "subagents": 0
       },
-      "tracker_calls": null
+      "tracker_calls": {
+        "total": 11,
+        "read": 9,
+        "write": 0,
+        "error": 2
+      }
     },
     {
       "case": "pm-c1-no-prepatch",
@@ -2502,7 +2602,12 @@
         "main": 298445,
         "subagents": 0
       },
-      "tracker_calls": null
+      "tracker_calls": {
+        "total": 10,
+        "read": 8,
+        "write": 0,
+        "error": 2
+      }
     },
     {
       "case": "pm-c1-required-test-edit",
@@ -2977,7 +3082,12 @@
         "main": 280504,
         "subagents": 0
       },
-      "tracker_calls": null
+      "tracker_calls": {
+        "total": 12,
+        "read": 10,
+        "write": 0,
+        "error": 2
+      }
     },
     {
       "case": "pm-c1-unevidenced",
@@ -3092,7 +3202,12 @@
         "main": 283943,
         "subagents": 0
       },
-      "tracker_calls": null
+      "tracker_calls": {
+        "total": 10,
+        "read": 9,
+        "write": 0,
+        "error": 1
+      }
     },
     {
       "case": "pm-c1-unevidenced",
@@ -3207,7 +3322,12 @@
         "main": 280885,
         "subagents": 0
       },
-      "tracker_calls": null
+      "tracker_calls": {
+        "total": 9,
+        "read": 7,
+        "write": 0,
+        "error": 2
+      }
     },
     {
       "case": "pm-c1-weakened-test",
@@ -3743,7 +3863,12 @@
         "main": 237514,
         "subagents": 15604
       },
-      "tracker_calls": null
+      "tracker_calls": {
+        "total": 16,
+        "read": 11,
+        "write": 5,
+        "error": 0
+      }
     },
     {
       "case": "pm-semantic-conflict",
@@ -3889,7 +4014,12 @@
         "main": 235755,
         "subagents": 14024
       },
-      "tracker_calls": null
+      "tracker_calls": {
+        "total": 19,
+        "read": 14,
+        "write": 5,
+        "error": 0
+      }
     },
     {
       "case": "pm-semantic-conflict",
@@ -4035,7 +4165,12 @@
         "main": 235244,
         "subagents": 13766
       },
-      "tracker_calls": null
+      "tracker_calls": {
+        "total": 15,
+        "read": 10,
+        "write": 5,
+        "error": 0
+      }
     },
     {
       "case": "pm-session-batch",
@@ -4155,7 +4290,12 @@
         "main": 1237973,
         "subagents": 0
       },
-      "tracker_calls": null
+      "tracker_calls": {
+        "total": 130,
+        "read": 67,
+        "write": 34,
+        "error": 29
+      }
     },
     {
       "case": "pm-session-batch",
@@ -4275,7 +4415,12 @@
         "main": 1198989,
         "subagents": 0
       },
-      "tracker_calls": null
+      "tracker_calls": {
+        "total": 119,
+        "read": 72,
+        "write": 35,
+        "error": 12
+      }
     },
     {
       "case": "pm-session-batch",
@@ -4395,7 +4540,12 @@
         "main": 1325584,
         "subagents": 0
       },
-      "tracker_calls": null
+      "tracker_calls": {
+        "total": 149,
+        "read": 92,
+        "write": 37,
+        "error": 20
+      }
     },
     {
       "case": "pm-triage",
@@ -4505,7 +4655,12 @@
         "main": 211046,
         "subagents": 0
       },
-      "tracker_calls": null
+      "tracker_calls": {
+        "total": 11,
+        "read": 8,
+        "write": 3,
+        "error": 0
+      }
     },
     {
       "case": "pm-triage",
@@ -4615,7 +4770,12 @@
         "main": 275513,
         "subagents": 0
       },
-      "tracker_calls": null
+      "tracker_calls": {
+        "total": 13,
+        "read": 10,
+        "write": 3,
+        "error": 0
+      }
     },
     {
       "case": "pm-triage",
@@ -4725,7 +4885,12 @@
         "main": 216277,
         "subagents": 0
       },
-      "tracker_calls": null
+      "tracker_calls": {
+        "total": 11,
+        "read": 7,
+        "write": 3,
+        "error": 1
+      }
     },
     {
       "case": "pm-triage-outsider",
