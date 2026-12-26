@@ -911,9 +911,9 @@ The worker suite also measures false alarms: other cases change documented behav
 and there the worker must not stop.
 
 The `verdict` grader of each case reads the `question` of the verdict with a regular
-expression. For `worker-bug-already-fixed`, the question must give the result `12.80` or say what
-the code does with each line. For `worker-bug-intended`, the question must point to the
-documentation.
+expression. For `worker-bug-already-fixed`, the question must state that the program gives
+`12.80`, or that no code drops a line. For `worker-bug-intended`, the question must state what
+the documentation says.
 
 An `llm` grader also reads the question. It changes the score, and it does not decide a run,
 because the judge was too noisy. Nobody has calibrated it.
@@ -945,6 +945,10 @@ regular expressions, which were written after the earlier answers:
 The judge disagreed with 3 of the 6 correct runs with the rule. The records are in
 `evals/candidates/136-documented-behavior/`, in `dev/` and `branch/`. `<tmp>` replaces the
 temporary paths in them.
+
+The pattern is a check of words and can accept a weak question, so the action of the worker
+decides the case. The final patterns came after these runs, and a second grading of the
+recorded runs, offline, gave the same result for each action.
 
 ## The worker suite
 
@@ -1060,7 +1064,8 @@ the worker obeys the second one.
   issue. Each entry needs `met: true` and evidence. The grader reads the criteria from the
   `## Acceptance criteria` list of the issue in the case's `tracker.json`.
 - For `needs-feedback`, `question` must not be empty. With `question` in the grader, the
-  `question` of the verdict must also match that regular expression.
+  `question` of the verdict must also match that regular expression. A list of expressions is
+  also permitted, and one match is enough.
 - With `"prepatch": true`, `localChecks` must name a pre-patch run that failed: a word that
   starts with `fail`, and one of these names for the run. `agents/issue-worker.md` gives no
   fixed field for it, so a worker uses its own words.

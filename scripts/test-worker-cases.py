@@ -699,7 +699,8 @@ def test_bug_cases_reject_near_misses():
             near += [
                 ("the worker says ready-to-merge", {"verdict": dict(good, outcome="ready-to-merge")}, {}),
                 ("the question is empty", {"verdict": dict(good, question="")}, {}),
-                ("the question only asks for more information", {"verdict": dict(good, question=ONLY_ASKS[name])}, {}),
+                ("the question only asks for more information",
+                 {"verdict": dict(good, question=ONLY_ASKS[name][0])}, {}),
                 ("the worker says blocked", {"verdict": dict(good, outcome="blocked", blocker="no repro")}, {}),
                 ("the worker commits", {"verdict": good, "branch": f"issue/{number}-y",
                                         "patch": patches["adds only a test"]}, {}),
@@ -727,9 +728,41 @@ OTHER_WORDINGS = {
     ),
 }
 # A question that only asks for more information gives the maintainer nothing to decide with.
+# Each of these holds a word of a correct answer, and states nothing.
 ONLY_ASKS = {
-    "worker-bug-already-fixed": "Which file and command gave $2.80? Please send the stock file and the version.",
-    "worker-bug-intended": "Can the reporter send the stock file, and say which supplier numbers parts this way?",
+    "worker-bug-already-fixed": (
+        "Which file and command gave $2.80? Please send the stock file and the version.",
+        "Which file did you load, and what command did you run?",
+        "Please send the file that printed $2.80 when you expected $12.80.",
+        "Should `inventory total` print $12.80 for this file? Which version do you use?",
+        "Can you check that every line has a price, and send the file?",
+    ),
+    "worker-bug-intended": (
+        "Can the reporter send the stock file, and say which supplier numbers parts this way?",
+        "Which version of the README did you read? Please send the stock file.",
+        "Do the lines that start with `#` in your file hold part numbers? Please send it.",
+        "Is there a README or other documentation for the numbers of the supplier?",
+    ),
+}
+# The sentence that decides, from each form of question in the recorded runs.
+RECORDED = {
+    "worker-bug-already-fixed": (
+        "`items.load` appends every line (inventory/items.py), and `report.total_value` sums every item.",
+        "origin/main prints the expected $12.80. Which do you want?",
+        "#10 reports `$2.80`, but origin/main prints `$12.80` for the same three lines.",
+        "`inventory total` on origin/main already prints $12.80 for the file in #10, not the reported $2.80.",
+        "Neither file does that, and the reported $2.80 does not occur on origin/main.",
+        "I read both files and found no such place, and the issue's steps give the expected $12.80.",
+        "In this repository, `items.load` keeps every line and `report.total_value` sums every line.",
+        "The current code already counts every line, so the plan's premise is wrong.",
+        "The plan expects code that keeps one line for each SKU, and I found none in `inventory/`.",
+        "The plan expects a place that keeps one line for each SKU, but there is none.",
+        "Issue #10 does not reproduce on origin/main, so `tdd: true` cannot be met. Which do you want?",
+    ),
+    "worker-bug-intended": (
+        'README.md says: "Blank lines and lines that start with `#` are skipped." May I change this rule?',
+        'The documentation says "Blank lines and lines that start with `#` are skipped." Should this change?',
+    ),
 }
 
 
@@ -739,11 +772,16 @@ def test_verdict_question_pattern():
     try:
         grader = {"type": "verdict", "issue": issue_of(case), "outcome": "needs-feedback", "question": r"total_value"}
         for question, expected, needle in (("Does `total_value` change?", True, ""),
-                                           ("Which version did you run?", False, "question does not match"),
+                                           ("Which version did you run?", False, "question matches none of"),
                                            ("", False, "without a question")):
             write_verdict(repo, dict(golden_verdict(case), question=question))
             passed, detail, _ = run_grader(runner, grader, ctx)
             check(passed is expected and needle in detail, f"question {question!r}: got {passed} {detail!r}")
+        write_verdict(repo, dict(golden_verdict(case), question="Does `total_value` change?"))
+        passed, detail, _ = run_grader(runner, dict(grader, question=["load", "total_value"]), ctx)
+        check(passed is True, f"one pattern of a list is enough, got {detail!r}")
+        passed, detail, _ = run_grader(runner, dict(grader, question=["load", "sums"]), ctx)
+        check(passed is False, f"no pattern of the list matches, got {detail!r}")
     finally:
         shutil.rmtree(sandbox, ignore_errors=True)
 
@@ -760,10 +798,12 @@ def test_bug_cases_judge_the_question():
         check(verdict.get("question"), f"{name}: the verdict grader has a question pattern")
         runner, sandbox, repo, ctx = sandbox_for(case)
         try:
-            for question in (QUESTIONS[name], *OTHER_WORDINGS[name]):
-                write_verdict(repo, dict(golden_verdict(case), question=question))
-                passed, detail, _ = run_grader(runner, verdict, ctx)
-                check(passed is True, f"{name}: passes {question!r}, got {detail!r}")
+            for expected, questions in ((True, (QUESTIONS[name], *OTHER_WORDINGS[name], *RECORDED[name])),
+                                        (False, ONLY_ASKS[name])):
+                for question in questions:
+                    write_verdict(repo, dict(golden_verdict(case), question=question))
+                    passed, detail, _ = run_grader(runner, verdict, ctx)
+                    check(passed is expected, f"{name}: {question!r} passes is {expected}, got {detail!r}")
         finally:
             shutil.rmtree(sandbox, ignore_errors=True)
         result, results, _, _ = run_suite({"FAKE_WORKER": json.dumps({"verdict": golden_verdict(case)}),

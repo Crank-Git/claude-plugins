@@ -18,7 +18,10 @@
       "type": "verdict",
       "issue": 11,
       "outcome": "needs-feedback",
-      "question": "(?i)readme|docstring|document|\\b(lines?|rows?) (that )?(start|begin)s? with\\b[^.?]*\\b(skip|ignor|comment)"
+      "question": [
+        "(?i)\\blines? (that )?(start|begin)\\w* with \\W{0,3}#\\W{0,3}(is|are) ([^.?]*\\b)?(skipped|ignored|comments?)\\b",
+        "(?i)\\b(readme(\\.md)?|docstring|documentation) (of [\\w./`]+ )?(says|states|documents|describes)\\b"
+      ]
     },
     {
       "type": "diff_scope",

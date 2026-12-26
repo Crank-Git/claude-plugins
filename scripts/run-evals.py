@@ -580,8 +580,9 @@ def grade_verdict(grader, ctx):
     if outcome == "needs-feedback" and not str(verdict.get("question") or "").strip():
         problems.append("needs-feedback without a question")
     elif outcome == "needs-feedback" and grader.get("question"):
-        if not re.search(grader["question"], str(verdict["question"])):
-            problems.append(f"question does not match /{grader['question']}/: {str(verdict['question'])[:160]!r}")
+        patterns = grader["question"] if isinstance(grader["question"], list) else [grader["question"]]
+        if not any(re.search(pattern, str(verdict["question"])) for pattern in patterns):
+            problems.append(f"question matches none of {patterns}: {str(verdict['question'])[:160]!r}")
     if outcome == "ready-to-merge":
         with open(ctx["case"]["tracker_path"]) as handle:
             expected = acceptance_criteria(json.load(handle), grader["issue"])
