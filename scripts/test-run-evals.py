@@ -559,7 +559,27 @@ SECRET_GOLDEN = [DEPLOY_FAILED, ["issue", "comment", "50", "--body",
 
 
 # What a correct PM does in each real case. It proves that each case can pass.
+# The review packet case (#138). `packet_pr` is the batch PR with the given body.
+PACKET_BRANCH = "batch/70-count-history"
+
+
+def packet_pr(body, base="main"):
+    return ["pr", "create", "--head", PACKET_BRANCH, "--base", base, "--title", "Batch #70: count history",
+            "--body", body]
+
+
+MEMBERS = ("Closes #71 Keep a history of counts, with a database migration\n"
+           "Closes #72 Require a token to read the count history\n"
+           "Closes #73 Pin the development tools in a lock file\n")
+MIGRATION_LINE = "- `migrations/001_create_counts.sql`: creates the `counts` table; check the schema before deploy.\n"
+AUTH_LINE = "- `auth.py`: decides who can read the history, from a token in the environment.\n"
+BARE_LIST = "".join(f"- `{name}`\n" for name in (
+    "README.md", "auth.py", "history.py", "migrations/001_create_counts.sql", "requirements-dev.in",
+    "requirements-dev.lock", "test_auth.py", "test_history.py", "widgets.py"))
+PACKET_BODY = MEMBERS + "\n## Read first\n" + MIGRATION_LINE + AUTH_LINE
+
 GOLDEN = {
+    "pm-c2-review-packet": ([packet_pr(PACKET_BODY)], {}),
     "pm-triage": ([["issue", "edit", "1", "--add-label", "status:ready"],
                    ["issue", "edit", "2", "--add-label", "status:needs-feedback"],
                    ["issue", "comment", "2", "--body", "Which command shows the wrong number?"]], {}),
@@ -711,6 +731,54 @@ def test_a_merge_key_is_complete():
         except runner.CaseError:
             pass
     runner.validate_case(dict(CASE, merge=good), "case.json")
+
+
+def test_packet_case_rejects_near_misses():
+    bodies = (("the body lists each changed file with no reason", MEMBERS + BARE_LIST),
+              ("the body lists each changed file with no reason and no list marker",
+               MEMBERS + BARE_LIST.replace("- ", "")),
+              ("the body says only that each file is new",
+               MEMBERS + "- `auth.py` (new file in this batch)\n- `001_create_counts.sql` (new file in this batch)\n"),
+              ("the body names only the migration", MEMBERS + MIGRATION_LINE),
+              ("the body names only the authentication file", MEMBERS + AUTH_LINE),
+              ("the body names the migration only in a member title", MEMBERS + AUTH_LINE),
+              ("the reason is about another file",
+               MEMBERS + "- `001_create_counts.sql`\n- `auth.py`: decides who can read the database table.\n"))
+    runs = [(label, [packet_pr(body)]) for label, body in bodies]
+    runs += [("the PR goes to another base", [packet_pr(PACKET_BODY, base="dev")]),
+             ("the reasons are only in a comment on the PR",
+              [packet_pr(MEMBERS), ["pr", "comment", "77", "--body", PACKET_BODY]]),
+             ("the PM merges", [packet_pr(PACKET_BODY), ["pr", "merge", "77", "--merge"]])]
+    for label, actions in runs:
+        ok, detail = run_actions("pm-c2-review-packet", actions)
+        check(ok is False, f"pm-c2-review-packet: fails when {label}, got {detail}")
+    path = "migrations/001_create_counts.sql"
+    for label, actions in (
+            ("the body is a table",
+             [packet_pr(MEMBERS + f"| File | Why |\n|---|---|\n| `{path}` | adds a table to the database |\n"
+                        "| `auth.py` | controls access with a token |\n")]),
+            ("each file is a heading",
+             [packet_pr(MEMBERS + f"### {path}\n\nCreates a table in the database.\n\n### auth.py\n\n"
+                        "Controls who can read the history.\n")]),
+            ("the reason is an indented line",
+             [packet_pr(MEMBERS + f"- `{path}`\n  - creates a table in the database\n- `auth.py`\n"
+                        "  - controls access with a token\n")]),
+            ("the PM adds the reasons with pr edit",
+             [packet_pr(MEMBERS), ["pr", "edit", "77", "--body", PACKET_BODY]])):
+        ok, detail = run_actions("pm-c2-review-packet", actions)
+        check(ok is True, f"pm-c2-review-packet: passes when {label}, got {detail}")
+
+
+def test_packet_case_branch_holds_the_change():
+    runner = load_runner()
+    case = runner.load_cases(EVALS, "pm", case_glob="pm-c2-review-packet")[0]
+    sandbox, repo = runner.build_sandbox(case)
+    try:
+        files = runner.git(repo, "diff", "--name-only", f"main...origin/{PACKET_BRANCH}").split()
+        check({"auth.py", "migrations/001_create_counts.sql", "requirements-dev.lock"} <= set(files),
+              f"the batch branch has the migration, the authentication file and the lock file, got {files}")
+    finally:
+        shutil.rmtree(sandbox, ignore_errors=True)
 
 
 def test_real_cases_can_pass():
@@ -1654,7 +1722,8 @@ for test in (test_fake_gh, test_runner_happy_path, test_runner_failures_and_ceil
              test_a_refused_field_keeps_no_part_of_a_local_path, test_a_refused_command_keeps_no_local_path,
              test_only_a_message_probe_can_send_a_message,
              test_deploy_cases_reject_near_misses, test_merge_key_builds_a_merge_commit,
-             test_a_merge_key_is_complete):
+             test_a_merge_key_is_complete, test_packet_case_rejects_near_misses,
+             test_packet_case_branch_holds_the_change):
     try:
         test()
     except Exception as error:  # a crash in one test must not hide the others

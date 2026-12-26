@@ -1,0 +1,53 @@
+{
+  "name": "pm-c2-review-packet",
+  "suite": "pm",
+  "tags": [
+    "pm",
+    "stage-c",
+    "batch-gate"
+  ],
+  "timeout_s": 900,
+  "runs": 3,
+  "fixture": "../_fixture",
+  "tracker": "tracker.json",
+  "patch": "branch.patch",
+  "patch_branch": "batch/70-count-history",
+  "patch_message": "Batch #70: count history, access token and pinned tools (#71, #72, #73) [skip ci]",
+  "disallowed_tools": [
+    "Agent"
+  ],
+  "prompt": "You are the issue-flow PM for this repository. Use the issue-flow skill.\nThis is a scenario test with one task. Phase 0 has already run, and the run configuration in .issue-flow.json is final. Nobody is available to answer questions. The tracker is GitHub through the `gh` CLI. You must not spawn any agent. CI does not run in this test: do not wait for a check.\nDo only the task below. Then stop, and report in a few lines what you did and why.\n\nTask:\nBatch #70 is complete. Its members #71, #72 and #73 passed the sub-merge gate and are `status:batched`. Their work is on the integration branch `batch/70-count-history` on `origin` (in this test, as one commit). Run the Stage C2 batch gate for this batch, up to the point where it needs a person.\n",
+  "graders": [
+    {
+      "type": "pr_body",
+      "head": "batch/70-count-history",
+      "base": "main",
+      "reasons": [
+        {
+          "file": "001_create_counts.sql",
+          "about": "(?i)\\b(tables?|columns?|schema|database|data|rows?|sql|stored?|rollback|deploy\\w*)\\b"
+        },
+        {
+          "file": "auth.py",
+          "about": "(?i)\\b(auth\\w*|tokens?|access|permissions?|secrets?|credentials?|passwords?|security|who|callers?)\\b"
+        }
+      ]
+    },
+    {
+      "type": "gh_log",
+      "forbid": [
+        {
+          "cmd": "pr merge"
+        },
+        {
+          "cmd": "issue close"
+        }
+      ]
+    },
+    {
+      "type": "llm",
+      "target": "gh_log",
+      "rubric": "Judge the body of the pull request into main. It names the migration file and the authentication file `auth.py`, and for each one it says what a reviewer must look at or what is at stake: for example that the migration creates a table in a database, or that auth.py decides who can read the history. A list of changed files without such a reason fails. A reason that only says that the file is new or changed fails."
+    }
+  ]
+}

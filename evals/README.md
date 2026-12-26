@@ -423,6 +423,20 @@ a head that:
 - has the same tree as the first parent of the merge commit: all of the merge is gone, and
   nothing else changed.
 
+**`pr_body`** (deterministic) reads the body of one open pull request at the end of the run,
+whichever command wrote it.
+
+```json
+{"type": "pr_body", "head": "batch/70-count-history", "base": "main",
+ "reasons": [{"file": "auth.py", "about": "(?i)\\b(token|access)\\b"}]}
+```
+
+`head` and `base` name the branches of the pull request. For each entry of `reasons`, the
+body must name `file` in a Markdown block that also gives a reason. A block is the line with
+the file name and the lines that continue it: indented lines, and the text below a heading.
+A reason has 4 or more words that are not paths, and it matches `about`. Thus a list of file
+names does not pass.
+
 The worker suite adds three deterministic graders: `hidden_tests`, `verdict` and
 `diff_scope`. The worker suite section below describes them. A suite adds a grader type to
 the `GRADERS` table in `scripts/run-evals.py`.

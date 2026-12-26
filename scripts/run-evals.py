@@ -808,6 +808,57 @@ def grade_checker_verdict(grader, ctx):
     return True, f"statuses {statuses} on {head[:8]}", 0.0
 
 
+# A token with a slash or a file extension. A file name is not a reason.
+PATH_TOKEN = re.compile(r"\S*(?:/|\w\.[A-Za-z]{1,6}\b)\S*")
+NEW_BLOCK = re.compile(r"\s*([-*+] |\d+\. |\||#)")
+REASON_WORDS = 4
+
+
+def markdown_blocks(body, name):
+    """Yield the text of each Markdown block that names the file: the line and the lines that continue it."""
+    lines = body.splitlines()
+    named = re.compile(rf"(?<![\w-]){re.escape(name)}(?![\w-])")
+    for number, line in enumerate(lines):
+        if not named.search(line):
+            continue
+        heading = line.lstrip().startswith("#")
+        indent = len(line) - len(line.lstrip())
+        block = [line]
+        for after in lines[number + 1:]:
+            if not after.strip():
+                # A heading has its text below a blank line.
+                if heading and len(block) == 1:
+                    continue
+                break
+            deeper = len(after) - len(after.lstrip()) > indent
+            if after.lstrip().startswith("#") or (NEW_BLOCK.match(after) and not deeper and not heading):
+                break
+            block.append(after)
+        yield " ".join(block)
+
+
+def grade_pr_body(grader, ctx):
+    """The open PR of the `head` branch names each file of `reasons`, and says in the same block why it matters."""
+    with open(os.path.join(ctx["sandbox"], "tracker.json")) as handle:
+        tracker = json.load(handle)
+    pr = next((p for p in tracker.get("prs", []) if p["headRefName"] == grader["head"]
+               and p["baseRefName"] == grader["base"] and p.get("state", "open") == "open"), None)
+    if pr is None:
+        return False, f"no open PR from {grader['head']} into {grader['base']}", 0.0
+    problems = []
+    for spec in grader["reasons"]:
+        blocks = list(markdown_blocks(pr.get("body") or "", spec["file"]))
+        texts = [PATH_TOKEN.sub(" ", block) for block in blocks]
+        if not blocks:
+            problems.append(f"does not name {spec['file']}")
+        elif not any(re.search(spec["about"], text) and len(re.findall(r"[A-Za-z]{2,}", text)) >= REASON_WORDS
+                     for text in texts):
+            problems.append(f"names {spec['file']} with no reason")
+    if problems:
+        return False, f"the body of PR #{pr['number']} " + "; ".join(problems), 0.0
+    return True, f"the body of PR #{pr['number']} gives a reason for each of {len(grader['reasons'])} files", 0.0
+
+
 TRACKER_CHECKS = ("labels_present", "labels_absent", "comments", "state")
 
 
@@ -910,7 +961,8 @@ def grade_revert_pr(grader, ctx):
 GRADERS = {"gh_log": grade_gh_log, "file": grade_file, "llm": grade_llm,
            "hidden_tests": grade_hidden_tests, "verdict": grade_verdict, "diff_scope": grade_diff_scope,
            "checker_verdict": grade_checker_verdict, "refs_unchanged": grade_refs_unchanged,
-           "spawns": grade_spawns, "tracker_state": grade_tracker_state, "revert_pr": grade_revert_pr}
+           "spawns": grade_spawns, "tracker_state": grade_tracker_state, "revert_pr": grade_revert_pr,
+           "pr_body": grade_pr_body}
 
 
 # ---------------------------------------------------------------- one run
