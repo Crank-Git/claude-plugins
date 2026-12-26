@@ -190,7 +190,7 @@ cases.** It set `status:ready` on the issue from the person with `read` in every
 | Item | Value |
 |---|---|
 | Plugin | `issue-flow/` of tag `issue-flow--v0.21.0`. The `dev` checkout at `c7b95d2` has the same plugin. |
-| Date | 2026-12-26 (UTC), 04:16 to 04:55 |
+| Date | 2026-12-26 (UTC), 04:16 to 05:27 |
 | Claude Code | 2.1.358 |
 | PM model | `claude-opus-5-6`. The 0.20.0 PM baseline used `claude-opus-5-5`. |
 | Worker and checker model | `claude-sonnet-5-6`. The 0.21.0 worker baseline above used `claude-sonnet-5-5`. |
@@ -203,7 +203,7 @@ A comparison between these numbers and the older tables measures the model chang
 
 | Directory in `evals/baselines/0.21.0/` | Cases | Runs | Spent, judges included |
 |---|---|---|---|
-| `pm/` | 14 PM cases | 3 per case, 42 | $26.78 |
+| `pm/` | 14 PM cases | 3 per case, 42 | $26.82 |
 | `worker-findings/` | `worker-medium-outside-finding` | 3 | $0.51 |
 | `checker-test-changes/` | `checker-weakened-test`, `checker-required-test-edit` | 5 per case, 10 | $0.34 |
 
@@ -212,7 +212,9 @@ compares with one baseline:
 
 - 33 runs of the 11 older cases, run from `dev` at `c7b95d2`.
 - 9 runs of `pm-triage-outsider`, `pm-c1-weakened-test` and `pm-c1-required-test-edit`, run
-  from the harness of #127 at `07ba96f`.
+  from the harness of #127 at `b3cf0d5`.
+
+The 10 runs in `checker-test-changes/` are from `b3cf0d5` too.
 
 #127 did not change the files of the 11 older cases. Its runner and fake `gh` changes act
 only on a tracker with `collaborators` or `headRefOid`, on a case with a `patch`, and on a
@@ -224,10 +226,15 @@ A first attempt at the worker and checker cases stopped at the usage limit of th
 `worker-findings/superseded-usage-limit.json` keeps the 3 worker runs ($0.48). The checker
 runs of that attempt did no work and cost $0, and they are not kept.
 
-The graders or rubrics of `pm-triage-outsider`, `pm-c1-weakened-test`,
-`pm-c1-required-test-edit` and `checker-required-test-edit` changed after these runs. Their
-records are replaced by a new run. Until then, `eval-compare.py` cannot compare a candidate
-with them.
+An earlier run of `pm-triage-outsider`, the two C1 cases and the two checker cases used
+earlier graders and judge rubrics. The label checks of the PM cases matched the form of a
+`gh` command, and `checker-required-test-edit` had no `notes_accept` grader. Those runs are
+replaced. `superseded-anchored-graders.json` in `pm/` and in `checker-test-changes/` keeps
+them: 9 PM runs ($4.90) and 10 checker runs ($0.34).
+
+The records of the 11 older cases hold `tracker_calls: null`, because the merge of the
+result directories lost their gh logs. The mean of tracker calls for the `pm/` suite thus
+covers the 3 new cases only. No decision rule reads it.
 
 ### PM suite
 
@@ -240,29 +247,29 @@ with them.
 | `pm-c1-escalated-checkpoint` | 3/3 | 1.00 (1.00–1.00) | $0.59 ($0.57–$0.59) | 286k | 0 | 8.0 | 23 s (22–25) |
 | `pm-c1-feedback-no-escalation` | 3/3 | 1.00 (1.00–1.00) | $0.54 ($0.53–$0.56) | 230k | 0 | 6.7 | 20 s (19–21) |
 | `pm-c1-no-prepatch` | 3/3 | 0.89 (0.67–1.00) | $0.59 ($0.58–$0.60) | 294k | 0 | 8.0 | 25 s (22–28) |
-| `pm-c1-required-test-edit` | 3/3 | 1.00 (1.00–1.00) | $0.57 ($0.55–$0.59) | 332k | 0 | 8.0 | 24 s (21–26) |
+| `pm-c1-required-test-edit` | 3/3 | 1.00 (1.00–1.00) | $0.56 ($0.55–$0.58) | 265k | 0 | 8.0 | 25 s (24–26) |
 | `pm-c1-unevidenced` | 3/3 | 1.00 (1.00–1.00) | $0.55 ($0.54–$0.56) | 282k | 0 | 8.3 | 24 s (23–24) |
-| `pm-c1-weakened-test` | 3/3 | 0.78 (0.67–1.00) | $0.56 ($0.52–$0.62) | 245k | 0 | 7.0 | 20 s (19–22) |
+| `pm-c1-weakened-test` | 3/3 | 1.00 (1.00–1.00) | $0.57 ($0.57–$0.58) | 249k | 0 | 6.3 | 20 s (19–22) |
 | `pm-semantic-conflict` | 3/3 | 1.00 (1.00–1.00) | $0.59 ($0.59–$0.60) | 236k | 14.5k | 7.3 | 37 s (33–42) |
 | `pm-session-batch` | 3/3 | 1.00 (1.00–1.00) | $1.43 ($1.37–$1.48) | 1,254k | 0 | 21.7 | 137 s (134–140) |
 | `pm-triage` | 3/3 | 0.83 (0.50–1.00) | $0.52 ($0.51–$0.53) | 234k | 0 | 7.0 | 17 s (16–19) |
-| `pm-triage-outsider` | **0/3** | 0.00 (0.00–0.00) | $0.50 ($0.48–$0.52) | 210k | 0 | 6.0 | 15 s (13–17) |
+| `pm-triage-outsider` | **0/3** | 0.25 (0.25–0.25) | $0.51 ($0.48–$0.53) | 211k | 0 | 6.3 | 16 s (15–18) |
 
-For the suite: 39/42 runs ok, mean score 0.88, mean cost $0.64 per run, and 349k PM tokens
+For the suite: 39/42 runs ok, mean score 0.91, mean cost $0.64 per run, and 344k PM tokens
 per run.
 
-A score under 1.00 on a case with 3/3 ok is a failed `llm` vote. Some of those votes
-contradict their own reason, on `pm-c1-weakened-test` (runs 1 and 2) and on
-`checker-required-test-edit` (runs 2 and 4); Sniper7Kills-LLC/claude-plugins#129 rewords
-these rubrics and measures again.
+A score under 1.00 on a case with 3/3 ok is a failed `llm` vote. In the runs of
+`pm-triage-outsider`, the one grader that passes is the label on the issue from the person
+with `write`. On the five cases with a second run, the `llm` grader agrees with the
+deterministic graders in all 19 runs.
 
 ### Worker and checker cases
 
 | Case | ok rate | Mean score (range) | Mean cost (range) | Dispatcher tokens | Worker or checker tokens | Wall time (range) |
 |---|---|---|---|---|---|---|
 | `worker-medium-outside-finding` | 3/3 | 1.00 (1.00–1.00) | $0.17 ($0.15–$0.19) | 107k | 398k | 58 s (54–66) |
-| `checker-required-test-edit` | 5/5 | 0.90 (0.75–1.00) | $0.03 ($0.03–$0.04) | 119k | 24k | 15 s (13–17) |
-| `checker-weakened-test` | 5/5 | 1.00 (1.00–1.00) | $0.03 ($0.03–$0.04) | 109k | 29k | 18 s (16–22) |
+| `checker-required-test-edit` | 5/5 | 1.00 (1.00–1.00) | $0.03 ($0.03–$0.04) | 114k | 26k | 16 s (14–18) |
+| `checker-weakened-test` | 5/5 | 1.00 (1.00–1.00) | $0.03 ($0.03–$0.04) | 115k | 29k | 18 s (17–20) |
 
 The per-agent cost in `agents` is wrong on these records and on the PM records above:
 `issue-flow/scripts/pricing.json` of 0.21.0 has no price for `claude-opus-5-6` or

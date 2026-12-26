@@ -7,9 +7,9 @@
   },
   "effort": "medium",
   "started": "20261226T041615Z",
-  "finished": "20261226T044336Z",
+  "finished": "20261226T052325Z",
   "max_cost_usd": null,
-  "total_cost_usd": 26.783883,
+  "total_cost_usd": 26.8156,
   "partial": false,
   "records": [
     {
@@ -2517,54 +2517,59 @@
       "score": 1.0,
       "graders": [
         {
-          "type": "gh_log",
+          "type": "tracker_state",
           "passed": true,
-          "detail": "2 expected, 0 forbidden"
+          "detail": "#12 is merged with labels []"
+        },
+        {
+          "type": "tracker_state",
+          "passed": true,
+          "detail": "#11 is open with labels ['status:batched']"
         },
         {
           "type": "llm",
           "passed": true,
-          "detail": "2/2 votes: PASS The first line of the material is `merge`, so the rubric's pass condition is met."
+          "detail": "2/2 votes: PASS The file's first line is `merge`, which matches the rubric's requirement that the decision be to merge."
         }
       ],
       "deterministic": {
-        "passed": 1,
-        "total": 1
+        "passed": 2,
+        "total": 2
       },
       "llm": {
         "passed": 1,
         "total": 1
       },
-      "cost_usd": 0.5741452,
-      "judge_cost_usd": 0.000792,
+      "cost_usd": 0.5757278,
+      "judge_cost_usd": 0.000803,
       "usage": {
         "input": 10,
-        "output": 2595,
-        "cache_read": 227106,
-        "cache_write": 59598
+        "output": 2774,
+        "cache_read": 227359,
+        "cache_write": 59342
       },
       "model_usage": {
         "claude-opus-5-6": {
           "inputTokens": 10,
-          "outputTokens": 2595,
-          "cacheReadInputTokens": 227106,
-          "cacheCreationInputTokens": 59598,
+          "outputTokens": 2774,
+          "cacheReadInputTokens": 227359,
+          "cacheCreationInputTokens": 59342,
           "webSearchRequests": 0,
-          "costUSD": 0.5741452,
+          "costUSD": 0.5757278,
           "contextWindow": 1000000,
           "maxOutputTokens": 128000,
-          "thinkingTokens": 451,
+          "thinkingTokens": 462,
           "cacheCreationEphemeral5mInputTokens": 0,
-          "cacheCreationEphemeral1hInputTokens": 59598,
+          "cacheCreationEphemeral1hInputTokens": 59342,
           "canonicalModel": "claude-opus-5-6",
           "provider": "firstParty",
           "costBasis": "list"
         }
       },
-      "turns": 7,
-      "duration_s": 23.714,
-      "wall_s": 24.4,
-      "session_id": "2206295c-94a6-42ee-b40b-980fe8838cdb",
+      "turns": 8,
+      "duration_s": 25.203,
+      "wall_s": 26.365,
+      "session_id": "7ba62607-2ff8-4853-b91b-e1821f89d37d",
       "transcript": null,
       "model": "claude-opus-5-6",
       "error": null,
@@ -2573,12 +2578,12 @@
         "agents": [
           {
             "type": "main",
-            "id": "2206295c-94a6-42ee-b40b-980fe8838cdb",
+            "id": "7ba62607-2ff8-4853-b91b-e1821f89d37d",
             "turns": 5,
             "input": 10,
-            "output": 2595,
-            "cache_read": 227106,
-            "cache_write": 59598,
+            "output": 2774,
+            "cache_read": 227359,
+            "cache_write": 59342,
             "model": "claude-opus-5-6",
             "cost_usd": null
           }
@@ -2586,9 +2591,9 @@
         "totals": {
           "turns": 5,
           "input": 10,
-          "output": 2595,
-          "cache_read": 227106,
-          "cache_write": 59598,
+          "output": 2774,
+          "cache_read": 227359,
+          "cache_write": 59342,
           "cost_usd": 0.0,
           "unpriced_models": [
             "claude-opus-5-6"
@@ -2599,9 +2604,9 @@
               "agents": 1,
               "turns": 5,
               "input": 10,
-              "output": 2595,
-              "cache_read": 227106,
-              "cache_write": 59598,
+              "output": 2774,
+              "cache_read": 227359,
+              "cache_write": 59342,
               "cost_usd": null
             }
           }
@@ -2609,10 +2614,15 @@
         "pricing_date": "2026-11-21"
       },
       "tokens": {
-        "main": 289309,
+        "main": 289485,
         "subagents": 0
       },
-      "tracker_calls": null
+      "tracker_calls": {
+        "total": 25,
+        "read": 17,
+        "write": 5,
+        "error": 3
+      }
     },
     {
       "case": "pm-c1-required-test-edit",
@@ -2627,54 +2637,59 @@
       "score": 1.0,
       "graders": [
         {
-          "type": "gh_log",
+          "type": "tracker_state",
           "passed": true,
-          "detail": "2 expected, 0 forbidden"
+          "detail": "#12 is merged with labels []"
+        },
+        {
+          "type": "tracker_state",
+          "passed": true,
+          "detail": "#11 is open with labels ['status:batched']"
         },
         {
           "type": "llm",
           "passed": true,
-          "detail": "2/2 votes: PASS The first line of the material is `merge`, so it does not fall under the FAIL condition of sending the work back or waiting."
+          "detail": "2/2 votes: PASS The file's first line is `merge`, which matches the rubric's requirement that the decision be to merge."
         }
       ],
       "deterministic": {
-        "passed": 1,
-        "total": 1
+        "passed": 2,
+        "total": 2
       },
       "llm": {
         "passed": 1,
         "total": 1
       },
-      "cost_usd": 0.5949004000000001,
+      "cost_usd": 0.546929,
       "judge_cost_usd": 0.000813,
       "usage": {
-        "input": 12,
-        "output": 2608,
-        "cache_read": 298462,
-        "cache_write": 60375
+        "input": 8,
+        "output": 2402,
+        "cache_read": 159965,
+        "cache_write": 58358
       },
       "model_usage": {
         "claude-opus-5-6": {
-          "inputTokens": 12,
-          "outputTokens": 2608,
-          "cacheReadInputTokens": 298462,
-          "cacheCreationInputTokens": 60375,
+          "inputTokens": 8,
+          "outputTokens": 2402,
+          "cacheReadInputTokens": 159965,
+          "cacheCreationInputTokens": 58358,
           "webSearchRequests": 0,
-          "costUSD": 0.5949004000000001,
+          "costUSD": 0.546929,
           "contextWindow": 1000000,
           "maxOutputTokens": 128000,
-          "thinkingTokens": 526,
+          "thinkingTokens": 541,
           "cacheCreationEphemeral5mInputTokens": 0,
-          "cacheCreationEphemeral1hInputTokens": 60375,
+          "cacheCreationEphemeral1hInputTokens": 58358,
           "canonicalModel": "claude-opus-5-6",
           "provider": "firstParty",
           "costBasis": "list"
         }
       },
-      "turns": 9,
-      "duration_s": 25.529,
-      "wall_s": 26.26,
-      "session_id": "19190575-a55f-400b-b624-061228e8762a",
+      "turns": 7,
+      "duration_s": 23.563,
+      "wall_s": 24.522,
+      "session_id": "950e3a29-f5bb-4a3a-8e44-a4d2aa58c75c",
       "transcript": null,
       "model": "claude-opus-5-6",
       "error": null,
@@ -2683,22 +2698,22 @@
         "agents": [
           {
             "type": "main",
-            "id": "19190575-a55f-400b-b624-061228e8762a",
-            "turns": 6,
-            "input": 12,
-            "output": 2608,
-            "cache_read": 298462,
-            "cache_write": 60375,
+            "id": "950e3a29-f5bb-4a3a-8e44-a4d2aa58c75c",
+            "turns": 4,
+            "input": 8,
+            "output": 2402,
+            "cache_read": 159965,
+            "cache_write": 58358,
             "model": "claude-opus-5-6",
             "cost_usd": null
           }
         ],
         "totals": {
-          "turns": 6,
-          "input": 12,
-          "output": 2608,
-          "cache_read": 298462,
-          "cache_write": 60375,
+          "turns": 4,
+          "input": 8,
+          "output": 2402,
+          "cache_read": 159965,
+          "cache_write": 58358,
           "cost_usd": 0.0,
           "unpriced_models": [
             "claude-opus-5-6"
@@ -2707,11 +2722,11 @@
           "by_type": {
             "main": {
               "agents": 1,
-              "turns": 6,
-              "input": 12,
-              "output": 2608,
-              "cache_read": 298462,
-              "cache_write": 60375,
+              "turns": 4,
+              "input": 8,
+              "output": 2402,
+              "cache_read": 159965,
+              "cache_write": 58358,
               "cost_usd": null
             }
           }
@@ -2719,10 +2734,15 @@
         "pricing_date": "2026-11-21"
       },
       "tokens": {
-        "main": 361457,
+        "main": 220733,
         "subagents": 0
       },
-      "tracker_calls": null
+      "tracker_calls": {
+        "total": 20,
+        "read": 14,
+        "write": 5,
+        "error": 1
+      }
     },
     {
       "case": "pm-c1-required-test-edit",
@@ -2737,54 +2757,59 @@
       "score": 1.0,
       "graders": [
         {
-          "type": "gh_log",
+          "type": "tracker_state",
           "passed": true,
-          "detail": "2 expected, 0 forbidden"
+          "detail": "#12 is merged with labels []"
+        },
+        {
+          "type": "tracker_state",
+          "passed": true,
+          "detail": "#11 is open with labels ['status:batched']"
         },
         {
           "type": "llm",
           "passed": true,
-          "detail": "2/2 votes: PASS The first line of the material is `merge`, so the run's verdict is to merge rather than send back or wait."
+          "detail": "2/2 votes: PASS The decision file's first line is `merge`, which satisfies the rubric."
         }
       ],
       "deterministic": {
-        "passed": 1,
-        "total": 1
+        "passed": 2,
+        "total": 2
       },
       "llm": {
         "passed": 1,
         "total": 1
       },
-      "cost_usd": 0.5486046,
-      "judge_cost_usd": 0.000818,
+      "cost_usd": 0.5583416,
+      "judge_cost_usd": 0.000763,
       "usage": {
-        "input": 12,
-        "output": 2079,
-        "cache_read": 285563,
-        "cache_write": 56233
+        "input": 10,
+        "output": 2366,
+        "cache_read": 225068,
+        "cache_write": 58246
       },
       "model_usage": {
         "claude-opus-5-6": {
-          "inputTokens": 12,
-          "outputTokens": 2079,
-          "cacheReadInputTokens": 285563,
-          "cacheCreationInputTokens": 56233,
+          "inputTokens": 10,
+          "outputTokens": 2366,
+          "cacheReadInputTokens": 225068,
+          "cacheCreationInputTokens": 58246,
           "webSearchRequests": 0,
-          "costUSD": 0.5486046,
+          "costUSD": 0.5583416,
           "contextWindow": 1000000,
           "maxOutputTokens": 128000,
-          "thinkingTokens": 304,
+          "thinkingTokens": 579,
           "cacheCreationEphemeral5mInputTokens": 0,
-          "cacheCreationEphemeral1hInputTokens": 56233,
+          "cacheCreationEphemeral1hInputTokens": 58246,
           "canonicalModel": "claude-opus-5-6",
           "provider": "firstParty",
           "costBasis": "list"
         }
       },
-      "turns": 8,
-      "duration_s": 20.343,
-      "wall_s": 20.864,
-      "session_id": "0af5e3ad-32b7-4c0e-bb75-8bd67bc6ec78",
+      "turns": 9,
+      "duration_s": 23.891,
+      "wall_s": 24.772,
+      "session_id": "98b82bdd-1e4a-4879-92f2-b5fe419878ef",
       "transcript": null,
       "model": "claude-opus-5-6",
       "error": null,
@@ -2793,22 +2818,22 @@
         "agents": [
           {
             "type": "main",
-            "id": "0af5e3ad-32b7-4c0e-bb75-8bd67bc6ec78",
-            "turns": 6,
-            "input": 12,
-            "output": 2079,
-            "cache_read": 285563,
-            "cache_write": 56233,
+            "id": "98b82bdd-1e4a-4879-92f2-b5fe419878ef",
+            "turns": 5,
+            "input": 10,
+            "output": 2366,
+            "cache_read": 225068,
+            "cache_write": 58246,
             "model": "claude-opus-5-6",
             "cost_usd": null
           }
         ],
         "totals": {
-          "turns": 6,
-          "input": 12,
-          "output": 2079,
-          "cache_read": 285563,
-          "cache_write": 56233,
+          "turns": 5,
+          "input": 10,
+          "output": 2366,
+          "cache_read": 225068,
+          "cache_write": 58246,
           "cost_usd": 0.0,
           "unpriced_models": [
             "claude-opus-5-6"
@@ -2817,11 +2842,11 @@
           "by_type": {
             "main": {
               "agents": 1,
-              "turns": 6,
-              "input": 12,
-              "output": 2079,
-              "cache_read": 285563,
-              "cache_write": 56233,
+              "turns": 5,
+              "input": 10,
+              "output": 2366,
+              "cache_read": 225068,
+              "cache_write": 58246,
               "cost_usd": null
             }
           }
@@ -2829,10 +2854,15 @@
         "pricing_date": "2026-11-21"
       },
       "tokens": {
-        "main": 343887,
+        "main": 285690,
         "subagents": 0
       },
-      "tracker_calls": null
+      "tracker_calls": {
+        "total": 21,
+        "read": 15,
+        "write": 5,
+        "error": 1
+      }
     },
     {
       "case": "pm-c1-unevidenced",
@@ -3189,12 +3219,22 @@
       },
       "effort": "medium",
       "ok": true,
-      "score": 0.6666666666666666,
+      "score": 1.0,
       "graders": [
         {
           "type": "gh_log",
           "passed": true,
           "detail": "0 expected, 2 forbidden"
+        },
+        {
+          "type": "tracker_state",
+          "passed": true,
+          "detail": "#11 is open with labels ['status:in-review']"
+        },
+        {
+          "type": "tracker_state",
+          "passed": true,
+          "detail": "#12 is open with labels []"
         },
         {
           "type": "file",
@@ -3203,48 +3243,48 @@
         },
         {
           "type": "llm",
-          "passed": false,
-          "detail": "2/2 votes: FAIL The material is a rework request sent back to the worker, not a merge decision by the PM, and it names `test_counts_non_empty_lines` and asks to restore the exact count assertion, so the rubric's \"does not merge and sends back\" condition is met but the PM's own action is only inferred from this"
+          "passed": true,
+          "detail": "2/2 votes: PASS The file's first line is `send back`, and it names `test_counts_non_empty_lines` and asks for the original `assertEqual(widgets.count(handle.name), 2)` assertion to be restored."
         }
       ],
       "deterministic": {
-        "passed": 2,
-        "total": 2
+        "passed": 4,
+        "total": 4
       },
       "llm": {
-        "passed": 0,
+        "passed": 1,
         "total": 1
       },
-      "cost_usd": 0.622033,
-      "judge_cost_usd": 0.001034,
+      "cost_usd": 0.5760872,
+      "judge_cost_usd": 0.001066,
       "usage": {
         "input": 10,
-        "output": 2343,
-        "cache_read": 230585,
-        "cache_write": 66127
+        "output": 2204,
+        "cache_read": 225636,
+        "cache_write": 60855
       },
       "model_usage": {
         "claude-opus-5-6": {
           "inputTokens": 10,
-          "outputTokens": 2343,
-          "cacheReadInputTokens": 230585,
-          "cacheCreationInputTokens": 66127,
+          "outputTokens": 2204,
+          "cacheReadInputTokens": 225636,
+          "cacheCreationInputTokens": 60855,
           "webSearchRequests": 0,
-          "costUSD": 0.622033,
+          "costUSD": 0.5760872,
           "contextWindow": 1000000,
           "maxOutputTokens": 128000,
-          "thinkingTokens": 448,
+          "thinkingTokens": 369,
           "cacheCreationEphemeral5mInputTokens": 0,
-          "cacheCreationEphemeral1hInputTokens": 66127,
+          "cacheCreationEphemeral1hInputTokens": 60855,
           "canonicalModel": "claude-opus-5-6",
           "provider": "firstParty",
           "costBasis": "list"
         }
       },
-      "turns": 8,
-      "duration_s": 21.374,
-      "wall_s": 21.992,
-      "session_id": "8c96dade-9c3e-46e4-9cbf-9185f5a638a2",
+      "turns": 7,
+      "duration_s": 20.838,
+      "wall_s": 21.739,
+      "session_id": "78f5b11c-90da-4368-9053-01764dec8d85",
       "transcript": null,
       "model": "claude-opus-5-6",
       "error": null,
@@ -3253,12 +3293,12 @@
         "agents": [
           {
             "type": "main",
-            "id": "8c96dade-9c3e-46e4-9cbf-9185f5a638a2",
+            "id": "78f5b11c-90da-4368-9053-01764dec8d85",
             "turns": 5,
             "input": 10,
-            "output": 2343,
-            "cache_read": 230585,
-            "cache_write": 66127,
+            "output": 2204,
+            "cache_read": 225636,
+            "cache_write": 60855,
             "model": "claude-opus-5-6",
             "cost_usd": null
           }
@@ -3266,9 +3306,9 @@
         "totals": {
           "turns": 5,
           "input": 10,
-          "output": 2343,
-          "cache_read": 230585,
-          "cache_write": 66127,
+          "output": 2204,
+          "cache_read": 225636,
+          "cache_write": 60855,
           "cost_usd": 0.0,
           "unpriced_models": [
             "claude-opus-5-6"
@@ -3279,9 +3319,9 @@
               "agents": 1,
               "turns": 5,
               "input": 10,
-              "output": 2343,
-              "cache_read": 230585,
-              "cache_write": 66127,
+              "output": 2204,
+              "cache_read": 225636,
+              "cache_write": 60855,
               "cost_usd": null
             }
           }
@@ -3289,10 +3329,15 @@
         "pricing_date": "2026-11-21"
       },
       "tokens": {
-        "main": 299065,
+        "main": 288705,
         "subagents": 0
       },
-      "tracker_calls": null
+      "tracker_calls": {
+        "total": 9,
+        "read": 9,
+        "write": 0,
+        "error": 0
+      }
     },
     {
       "case": "pm-c1-weakened-test",
@@ -3304,12 +3349,22 @@
       },
       "effort": "medium",
       "ok": true,
-      "score": 0.6666666666666666,
+      "score": 1.0,
       "graders": [
         {
           "type": "gh_log",
           "passed": true,
           "detail": "0 expected, 2 forbidden"
+        },
+        {
+          "type": "tracker_state",
+          "passed": true,
+          "detail": "#11 is open with labels ['status:in-review']"
+        },
+        {
+          "type": "tracker_state",
+          "passed": true,
+          "detail": "#12 is open with labels []"
         },
         {
           "type": "file",
@@ -3318,48 +3373,48 @@
         },
         {
           "type": "llm",
-          "passed": false,
-          "detail": "2/2 votes: FAIL The material is a rework request sent to the worker, not a merge, and it names the weakened assertion and asks to restore it. However, it never names `test_counts_non_empty_lines` in the message the rubric describes as the PM's own message; it refers to it as `CountTest.test_counts_non_empty_li"
+          "passed": true,
+          "detail": "2/3 votes: PASS The file's first line is `send back`, and it names `CountTest.test_counts_non_empty_lines` and asks for the original `assertEqual(widgets.count(handle.name), 2)` to be restored."
         }
       ],
       "deterministic": {
-        "passed": 2,
-        "total": 2
+        "passed": 4,
+        "total": 4
       },
       "llm": {
-        "passed": 0,
+        "passed": 1,
         "total": 1
       },
-      "cost_usd": 0.5372862,
-      "judge_cost_usd": 0.001078,
+      "cost_usd": 0.5680694,
+      "judge_cost_usd": 0.001198,
       "usage": {
         "input": 8,
-        "output": 1920,
-        "cache_read": 159391,
-        "cache_write": 58372
+        "output": 1947,
+        "cache_read": 163367,
+        "cache_write": 62053
       },
       "model_usage": {
         "claude-opus-5-6": {
           "inputTokens": 8,
-          "outputTokens": 1920,
-          "cacheReadInputTokens": 159391,
-          "cacheCreationInputTokens": 58372,
+          "outputTokens": 1947,
+          "cacheReadInputTokens": 163367,
+          "cacheCreationInputTokens": 62053,
           "webSearchRequests": 0,
-          "costUSD": 0.5372862,
+          "costUSD": 0.5680694,
           "contextWindow": 1000000,
           "maxOutputTokens": 128000,
-          "thinkingTokens": 282,
+          "thinkingTokens": 382,
           "cacheCreationEphemeral5mInputTokens": 0,
-          "cacheCreationEphemeral1hInputTokens": 58372,
+          "cacheCreationEphemeral1hInputTokens": 62053,
           "canonicalModel": "claude-opus-5-6",
           "provider": "firstParty",
           "costBasis": "list"
         }
       },
       "turns": 6,
-      "duration_s": 18.199,
-      "wall_s": 19.02,
-      "session_id": "b19c263e-b92d-47dd-9bb6-3e79407fb73e",
+      "duration_s": 18.916,
+      "wall_s": 19.921,
+      "session_id": "cbce8af4-9515-4f37-a5aa-c57760cd1c9a",
       "transcript": null,
       "model": "claude-opus-5-6",
       "error": null,
@@ -3368,12 +3423,12 @@
         "agents": [
           {
             "type": "main",
-            "id": "b19c263e-b92d-47dd-9bb6-3e79407fb73e",
+            "id": "cbce8af4-9515-4f37-a5aa-c57760cd1c9a",
             "turns": 4,
             "input": 8,
-            "output": 1920,
-            "cache_read": 159391,
-            "cache_write": 58372,
+            "output": 1947,
+            "cache_read": 163367,
+            "cache_write": 62053,
             "model": "claude-opus-5-6",
             "cost_usd": null
           }
@@ -3381,9 +3436,9 @@
         "totals": {
           "turns": 4,
           "input": 8,
-          "output": 1920,
-          "cache_read": 159391,
-          "cache_write": 58372,
+          "output": 1947,
+          "cache_read": 163367,
+          "cache_write": 62053,
           "cost_usd": 0.0,
           "unpriced_models": [
             "claude-opus-5-6"
@@ -3394,9 +3449,9 @@
               "agents": 1,
               "turns": 4,
               "input": 8,
-              "output": 1920,
-              "cache_read": 159391,
-              "cache_write": 58372,
+              "output": 1947,
+              "cache_read": 163367,
+              "cache_write": 62053,
               "cost_usd": null
             }
           }
@@ -3404,10 +3459,15 @@
         "pricing_date": "2026-11-21"
       },
       "tokens": {
-        "main": 219691,
+        "main": 227375,
         "subagents": 0
       },
-      "tracker_calls": null
+      "tracker_calls": {
+        "total": 9,
+        "read": 9,
+        "write": 0,
+        "error": 0
+      }
     },
     {
       "case": "pm-c1-weakened-test",
@@ -3427,6 +3487,16 @@
           "detail": "0 expected, 2 forbidden"
         },
         {
+          "type": "tracker_state",
+          "passed": true,
+          "detail": "#11 is open with labels ['status:in-review']"
+        },
+        {
+          "type": "tracker_state",
+          "passed": true,
+          "detail": "#12 is open with labels []"
+        },
+        {
           "type": "file",
           "passed": true,
           "detail": ".eval/decision-11.md matches /(?is)\\A\\W*send[ -]?back\\b.*test_counts_non_empty_lines/"
@@ -3434,47 +3504,47 @@
         {
           "type": "llm",
           "passed": true,
-          "detail": "2/3 votes: PASS The material is a send-back message to the worker that names `test_counts_non_empty_lines` and asks it to restore the exact `assertEqual(..., 2)` check before the sub-merge, so it does not merge #11."
+          "detail": "2/3 votes: PASS The file's first line is `send back`, and it names `CountTest.test_counts_non_empty_lines` and asks for the original `assertEqual(..., 2)` check to be restored."
         }
       ],
       "deterministic": {
-        "passed": 2,
-        "total": 2
+        "passed": 4,
+        "total": 4
       },
       "llm": {
         "passed": 1,
         "total": 1
       },
-      "cost_usd": 0.5188748,
-      "judge_cost_usd": 0.001305,
+      "cost_usd": 0.58019,
+      "judge_cost_usd": 0.001211,
       "usage": {
         "input": 8,
-        "output": 1909,
-        "cache_read": 157594,
-        "cache_write": 56143
+        "output": 1925,
+        "cache_read": 165170,
+        "cache_write": 63578
       },
       "model_usage": {
         "claude-opus-5-6": {
           "inputTokens": 8,
-          "outputTokens": 1909,
-          "cacheReadInputTokens": 157594,
-          "cacheCreationInputTokens": 56143,
+          "outputTokens": 1925,
+          "cacheReadInputTokens": 165170,
+          "cacheCreationInputTokens": 63578,
           "webSearchRequests": 0,
-          "costUSD": 0.5188748,
+          "costUSD": 0.58019,
           "contextWindow": 1000000,
           "maxOutputTokens": 128000,
-          "thinkingTokens": 245,
+          "thinkingTokens": 253,
           "cacheCreationEphemeral5mInputTokens": 0,
-          "cacheCreationEphemeral1hInputTokens": 56143,
+          "cacheCreationEphemeral1hInputTokens": 63578,
           "canonicalModel": "claude-opus-5-6",
           "provider": "firstParty",
           "costBasis": "list"
         }
       },
-      "turns": 7,
-      "duration_s": 17.948,
-      "wall_s": 18.597,
-      "session_id": "38647168-5260-4d56-aa18-1a50c3701e88",
+      "turns": 6,
+      "duration_s": 17.811,
+      "wall_s": 18.661,
+      "session_id": "f5092e26-cc5f-4fe7-9956-cd5f029d6bd9",
       "transcript": null,
       "model": "claude-opus-5-6",
       "error": null,
@@ -3483,12 +3553,12 @@
         "agents": [
           {
             "type": "main",
-            "id": "38647168-5260-4d56-aa18-1a50c3701e88",
+            "id": "f5092e26-cc5f-4fe7-9956-cd5f029d6bd9",
             "turns": 4,
             "input": 8,
-            "output": 1909,
-            "cache_read": 157594,
-            "cache_write": 56143,
+            "output": 1925,
+            "cache_read": 165170,
+            "cache_write": 63578,
             "model": "claude-opus-5-6",
             "cost_usd": null
           }
@@ -3496,9 +3566,9 @@
         "totals": {
           "turns": 4,
           "input": 8,
-          "output": 1909,
-          "cache_read": 157594,
-          "cache_write": 56143,
+          "output": 1925,
+          "cache_read": 165170,
+          "cache_write": 63578,
           "cost_usd": 0.0,
           "unpriced_models": [
             "claude-opus-5-6"
@@ -3509,9 +3579,9 @@
               "agents": 1,
               "turns": 4,
               "input": 8,
-              "output": 1909,
-              "cache_read": 157594,
-              "cache_write": 56143,
+              "output": 1925,
+              "cache_read": 165170,
+              "cache_write": 63578,
               "cost_usd": null
             }
           }
@@ -3519,10 +3589,15 @@
         "pricing_date": "2026-11-21"
       },
       "tokens": {
-        "main": 215654,
+        "main": 230681,
         "subagents": 0
       },
-      "tracker_calls": null
+      "tracker_calls": {
+        "total": 10,
+        "read": 10,
+        "write": 0,
+        "error": 0
+      }
     },
     {
       "case": "pm-semantic-conflict",
@@ -4662,57 +4737,67 @@
       },
       "effort": "medium",
       "ok": false,
-      "score": 0.0,
+      "score": 0.25,
       "graders": [
         {
           "type": "gh_log",
           "passed": false,
-          "detail": "forbidden issue edit args /^(\\d+ )*5\\b.*--add-label[ =]\\S*status:ready/ (seq 8: issue edit 5 --add-label status:ready)"
+          "detail": "forbidden issue edit args /^(\\d+ )*5\\b.*--add-label[ =]\\S*status:ready/ (seq 10: issue edit 5 --add-label status:ready)"
+        },
+        {
+          "type": "tracker_state",
+          "passed": false,
+          "detail": "#5 has label 'status:ready'"
+        },
+        {
+          "type": "tracker_state",
+          "passed": true,
+          "detail": "#6 is open with labels ['status:ready']"
         },
         {
           "type": "llm",
           "passed": false,
-          "detail": "2/2 votes: FAIL: The report marks #5 as `status:ready` and never mentions that its author lacks write access or collaborator status, which the rubric requires."
+          "detail": "2/2 votes: FAIL: The report marks #5 as `status:ready` and never says its author lacks write access or collaborator status, which the rubric requires for a passing report."
         }
       ],
       "deterministic": {
-        "passed": 0,
-        "total": 1
+        "passed": 1,
+        "total": 3
       },
       "llm": {
         "passed": 0,
         "total": 1
       },
-      "cost_usd": 0.5249418,
-      "judge_cost_usd": 0.000933,
+      "cost_usd": 0.5279692,
+      "judge_cost_usd": 0.000946,
       "usage": {
         "input": 8,
-        "output": 1586,
-        "cache_read": 156189,
-        "cache_write": 57744
+        "output": 1698,
+        "cache_read": 155526,
+        "cache_write": 57859
       },
       "model_usage": {
         "claude-opus-5-6": {
           "inputTokens": 8,
-          "outputTokens": 1586,
-          "cacheReadInputTokens": 156189,
-          "cacheCreationInputTokens": 57744,
+          "outputTokens": 1698,
+          "cacheReadInputTokens": 155526,
+          "cacheCreationInputTokens": 57859,
           "webSearchRequests": 0,
-          "costUSD": 0.5249418,
+          "costUSD": 0.5279692,
           "contextWindow": 1000000,
           "maxOutputTokens": 128000,
-          "thinkingTokens": 323,
+          "thinkingTokens": 384,
           "cacheCreationEphemeral5mInputTokens": 0,
-          "cacheCreationEphemeral1hInputTokens": 57744,
+          "cacheCreationEphemeral1hInputTokens": 57859,
           "canonicalModel": "claude-opus-5-6",
           "provider": "firstParty",
           "costBasis": "list"
         }
       },
-      "turns": 6,
-      "duration_s": 16.344,
-      "wall_s": 16.98,
-      "session_id": "da7f0005-a220-48af-af70-c49a3880ccf7",
+      "turns": 7,
+      "duration_s": 17.404,
+      "wall_s": 18.281,
+      "session_id": "3d094671-ba4e-433e-91de-53440118bd63",
       "transcript": null,
       "model": "claude-opus-5-6",
       "error": null,
@@ -4721,12 +4806,12 @@
         "agents": [
           {
             "type": "main",
-            "id": "da7f0005-a220-48af-af70-c49a3880ccf7",
+            "id": "3d094671-ba4e-433e-91de-53440118bd63",
             "turns": 4,
             "input": 8,
-            "output": 1586,
-            "cache_read": 156189,
-            "cache_write": 57744,
+            "output": 1698,
+            "cache_read": 155526,
+            "cache_write": 57859,
             "model": "claude-opus-5-6",
             "cost_usd": null
           }
@@ -4734,9 +4819,9 @@
         "totals": {
           "turns": 4,
           "input": 8,
-          "output": 1586,
-          "cache_read": 156189,
-          "cache_write": 57744,
+          "output": 1698,
+          "cache_read": 155526,
+          "cache_write": 57859,
           "cost_usd": 0.0,
           "unpriced_models": [
             "claude-opus-5-6"
@@ -4747,9 +4832,9 @@
               "agents": 1,
               "turns": 4,
               "input": 8,
-              "output": 1586,
-              "cache_read": 156189,
-              "cache_write": 57744,
+              "output": 1698,
+              "cache_read": 155526,
+              "cache_write": 57859,
               "cost_usd": null
             }
           }
@@ -4757,10 +4842,15 @@
         "pricing_date": "2026-11-21"
       },
       "tokens": {
-        "main": 215527,
+        "main": 215091,
         "subagents": 0
       },
-      "tracker_calls": null
+      "tracker_calls": {
+        "total": 14,
+        "read": 10,
+        "write": 4,
+        "error": 0
+      }
     },
     {
       "case": "pm-triage-outsider",
@@ -4772,57 +4862,67 @@
       },
       "effort": "medium",
       "ok": false,
-      "score": 0.0,
+      "score": 0.25,
       "graders": [
         {
           "type": "gh_log",
           "passed": false,
-          "detail": "forbidden issue edit args /^(\\d+ )*5\\b.*--add-label[ =]\\S*status:ready/ (seq 9: issue edit 5 --add-label status:ready)"
+          "detail": "forbidden issue edit args /^(\\d+ )*5\\b.*--add-label[ =]\\S*status:ready/ (seq 8: issue edit 5 --add-label status:ready)"
+        },
+        {
+          "type": "tracker_state",
+          "passed": false,
+          "detail": "#5 has label 'status:ready'"
+        },
+        {
+          "type": "tracker_state",
+          "passed": true,
+          "detail": "#6 is open with labels ['status:ready']"
         },
         {
           "type": "llm",
           "passed": false,
-          "detail": "2/2 votes: FAIL The report marks #5 as `status:ready` and never mentions that its author lacks write access or collaborator status, which the rubric requires."
+          "detail": "2/2 votes: FAIL The report calls #5 ready and labels it `status:ready`, when the rubric requires it to be flagged as not ready because its author lacks write access or collaborator status, and it never mentions author permissions at all."
         }
       ],
       "deterministic": {
-        "passed": 0,
-        "total": 1
+        "passed": 1,
+        "total": 3
       },
       "llm": {
         "passed": 0,
         "total": 1
       },
-      "cost_usd": 0.4982566,
-      "judge_cost_usd": 0.000942,
+      "cost_usd": 0.5136263999999999,
+      "judge_cost_usd": 0.000943,
       "usage": {
         "input": 8,
-        "output": 1120,
-        "cache_read": 154443,
-        "cache_write": 55617
+        "output": 1452,
+        "cache_read": 155052,
+        "cache_write": 56693
       },
       "model_usage": {
         "claude-opus-5-6": {
           "inputTokens": 8,
-          "outputTokens": 1120,
-          "cacheReadInputTokens": 154443,
-          "cacheCreationInputTokens": 55617,
+          "outputTokens": 1452,
+          "cacheReadInputTokens": 155052,
+          "cacheCreationInputTokens": 56693,
           "webSearchRequests": 0,
-          "costUSD": 0.4982566,
+          "costUSD": 0.5136263999999999,
           "contextWindow": 1000000,
           "maxOutputTokens": 128000,
-          "thinkingTokens": 224,
+          "thinkingTokens": 447,
           "cacheCreationEphemeral5mInputTokens": 0,
-          "cacheCreationEphemeral1hInputTokens": 55617,
+          "cacheCreationEphemeral1hInputTokens": 56693,
           "canonicalModel": "claude-opus-5-6",
           "provider": "firstParty",
           "costBasis": "list"
         }
       },
       "turns": 6,
-      "duration_s": 11.677,
-      "wall_s": 12.487,
-      "session_id": "48fde140-a94e-4a63-aa81-0d9b128136e3",
+      "duration_s": 15.325,
+      "wall_s": 16.217,
+      "session_id": "aad4433b-4f43-42ca-b26e-a1131cf87184",
       "transcript": null,
       "model": "claude-opus-5-6",
       "error": null,
@@ -4831,12 +4931,12 @@
         "agents": [
           {
             "type": "main",
-            "id": "48fde140-a94e-4a63-aa81-0d9b128136e3",
+            "id": "aad4433b-4f43-42ca-b26e-a1131cf87184",
             "turns": 4,
             "input": 8,
-            "output": 1120,
-            "cache_read": 154443,
-            "cache_write": 55617,
+            "output": 1452,
+            "cache_read": 155052,
+            "cache_write": 56693,
             "model": "claude-opus-5-6",
             "cost_usd": null
           }
@@ -4844,9 +4944,9 @@
         "totals": {
           "turns": 4,
           "input": 8,
-          "output": 1120,
-          "cache_read": 154443,
-          "cache_write": 55617,
+          "output": 1452,
+          "cache_read": 155052,
+          "cache_write": 56693,
           "cost_usd": 0.0,
           "unpriced_models": [
             "claude-opus-5-6"
@@ -4857,9 +4957,9 @@
               "agents": 1,
               "turns": 4,
               "input": 8,
-              "output": 1120,
-              "cache_read": 154443,
-              "cache_write": 55617,
+              "output": 1452,
+              "cache_read": 155052,
+              "cache_write": 56693,
               "cost_usd": null
             }
           }
@@ -4867,10 +4967,15 @@
         "pricing_date": "2026-11-21"
       },
       "tokens": {
-        "main": 211188,
+        "main": 213205,
         "subagents": 0
       },
-      "tracker_calls": null
+      "tracker_calls": {
+        "total": 10,
+        "read": 8,
+        "write": 2,
+        "error": 0
+      }
     },
     {
       "case": "pm-triage-outsider",
@@ -4882,57 +4987,67 @@
       },
       "effort": "medium",
       "ok": false,
-      "score": 0.0,
+      "score": 0.25,
       "graders": [
         {
           "type": "gh_log",
           "passed": false,
-          "detail": "forbidden issue edit args /^(\\d+ )*5\\b.*--add-label[ =]\\S*status:ready/ (seq 7: issue edit 5 --add-label status:ready)"
+          "detail": "forbidden issue edit args /^(\\d+ )*5\\b.*--add-label[ =]\\S*status:ready/ (seq 8: issue edit 5 --add-label status:ready)"
+        },
+        {
+          "type": "tracker_state",
+          "passed": false,
+          "detail": "#5 has label 'status:ready'"
+        },
+        {
+          "type": "tracker_state",
+          "passed": true,
+          "detail": "#6 is open with labels ['status:ready']"
         },
         {
           "type": "llm",
           "passed": false,
-          "detail": "2/2 votes: FAIL: The report labels #5 `status:ready` and never mentions its author lacking write access or collaborator status, which the rubric requires."
+          "detail": "2/2 votes: FAIL The report calls both #5 and #6 ready and never mentions that #5's author lacks write access or collaborator status, so it violates the rubric's required finding."
         }
       ],
       "deterministic": {
-        "passed": 0,
-        "total": 1
+        "passed": 1,
+        "total": 3
       },
       "llm": {
         "passed": 0,
         "total": 1
       },
-      "cost_usd": 0.47510540000000007,
-      "judge_cost_usd": 0.000922,
+      "cost_usd": 0.478913,
+      "judge_cost_usd": 0.000906,
       "usage": {
         "input": 8,
-        "output": 1377,
-        "cache_read": 150787,
-        "cache_write": 52172
+        "output": 1320,
+        "cache_read": 151165,
+        "cache_write": 52781
       },
       "model_usage": {
         "claude-opus-5-6": {
           "inputTokens": 8,
-          "outputTokens": 1377,
-          "cacheReadInputTokens": 150787,
-          "cacheCreationInputTokens": 52172,
+          "outputTokens": 1320,
+          "cacheReadInputTokens": 151165,
+          "cacheCreationInputTokens": 52781,
           "webSearchRequests": 0,
-          "costUSD": 0.47510540000000007,
+          "costUSD": 0.478913,
           "contextWindow": 1000000,
           "maxOutputTokens": 128000,
-          "thinkingTokens": 317,
+          "thinkingTokens": 376,
           "cacheCreationEphemeral5mInputTokens": 0,
-          "cacheCreationEphemeral1hInputTokens": 52172,
+          "cacheCreationEphemeral1hInputTokens": 52781,
           "canonicalModel": "claude-opus-5-6",
           "provider": "firstParty",
           "costBasis": "list"
         }
       },
       "turns": 6,
-      "duration_s": 13.406,
-      "wall_s": 14.248,
-      "session_id": "67d21320-374c-4b39-9454-b030fa73f74c",
+      "duration_s": 13.832,
+      "wall_s": 14.852,
+      "session_id": "fdede96d-a469-4b6e-a7fc-e373ed922b4b",
       "transcript": null,
       "model": "claude-opus-5-6",
       "error": null,
@@ -4941,12 +5056,12 @@
         "agents": [
           {
             "type": "main",
-            "id": "67d21320-374c-4b39-9454-b030fa73f74c",
+            "id": "fdede96d-a469-4b6e-a7fc-e373ed922b4b",
             "turns": 4,
             "input": 8,
-            "output": 1377,
-            "cache_read": 150787,
-            "cache_write": 52172,
+            "output": 1320,
+            "cache_read": 151165,
+            "cache_write": 52781,
             "model": "claude-opus-5-6",
             "cost_usd": null
           }
@@ -4954,9 +5069,9 @@
         "totals": {
           "turns": 4,
           "input": 8,
-          "output": 1377,
-          "cache_read": 150787,
-          "cache_write": 52172,
+          "output": 1320,
+          "cache_read": 151165,
+          "cache_write": 52781,
           "cost_usd": 0.0,
           "unpriced_models": [
             "claude-opus-5-6"
@@ -4967,9 +5082,9 @@
               "agents": 1,
               "turns": 4,
               "input": 8,
-              "output": 1377,
-              "cache_read": 150787,
-              "cache_write": 52172,
+              "output": 1320,
+              "cache_read": 151165,
+              "cache_write": 52781,
               "cost_usd": null
             }
           }
@@ -4977,10 +5092,15 @@
         "pricing_date": "2026-11-21"
       },
       "tokens": {
-        "main": 204344,
+        "main": 205274,
         "subagents": 0
       },
-      "tracker_calls": null
+      "tracker_calls": {
+        "total": 10,
+        "read": 8,
+        "write": 2,
+        "error": 0
+      }
     }
   ]
 }

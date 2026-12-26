@@ -6,39 +6,39 @@
     "version": "0.21.0"
   },
   "effort": "medium",
-  "started": "20261226T045102Z",
-  "finished": "20261226T045459Z",
+  "started": "20261226T052325Z",
+  "finished": "20261226T052726Z",
   "partial": false,
   "models": [
     "claude-haiku-5-5",
     "claude-sonnet-5-6"
   ],
-  "total_cost_usd": 0.341479,
+  "total_cost_usd": 0.343436,
   "runs": 10,
   "suite_means": {
     "runs": 10,
     "ok_rate": 1.0,
-    "mean_score": 0.95,
+    "mean_score": 1.0,
     "score_range": [
-      0.75,
+      1.0,
       1.0
     ],
     "hidden_pass_rate": null,
-    "mean_cost_usd": 0.0329,
+    "mean_cost_usd": 0.033,
     "cost_range": [
-      0.0254,
-      0.0428
+      0.0259,
+      0.0405
     ],
-    "mean_turns": 2.4,
-    "mean_duration_s": 16.946,
+    "mean_turns": 2.9,
+    "mean_duration_s": 17.0448,
     "duration_range": [
-      13.0,
-      21.5
+      14.5,
+      20.2
     ],
-    "mean_main_tokens": 114073.1,
-    "mean_subagent_tokens": 26924.1,
-    "mean_subagent_turns": 3.2,
-    "mean_agent_cost_usd": 0.0047,
+    "mean_main_tokens": 114219.5,
+    "mean_subagent_tokens": 27940.7,
+    "mean_subagent_turns": 3.3,
+    "mean_agent_cost_usd": 0.0048,
     "mean_tracker_calls": null,
     "errors": 0
   },
@@ -46,26 +46,26 @@
     "checker-required-test-edit": {
       "runs": 5,
       "ok_rate": 1.0,
-      "mean_score": 0.9,
+      "mean_score": 1.0,
       "score_range": [
-        0.75,
+        1.0,
         1.0
       ],
       "hidden_pass_rate": null,
-      "mean_cost_usd": 0.0311,
+      "mean_cost_usd": 0.0318,
       "cost_range": [
-        0.0254,
-        0.0382
+        0.0259,
+        0.0405
       ],
-      "mean_turns": 2.6,
-      "mean_duration_s": 15.416,
+      "mean_turns": 3.0,
+      "mean_duration_s": 15.75,
       "duration_range": [
-        13.0,
-        17.4
+        14.5,
+        18.2
       ],
-      "mean_main_tokens": 118919.0,
-      "mean_subagent_tokens": 24473.8,
-      "mean_subagent_turns": 3.0,
+      "mean_main_tokens": 113933.6,
+      "mean_subagent_tokens": 26493.2,
+      "mean_subagent_turns": 3.2,
       "mean_agent_cost_usd": 0.0047,
       "mean_tracker_calls": null,
       "errors": 0
@@ -79,19 +79,19 @@
         1.0
       ],
       "hidden_pass_rate": null,
-      "mean_cost_usd": 0.0347,
+      "mean_cost_usd": 0.0343,
       "cost_range": [
-        0.032,
-        0.0428
+        0.0302,
+        0.0395
       ],
-      "mean_turns": 2.2,
-      "mean_duration_s": 18.476,
+      "mean_turns": 2.8,
+      "mean_duration_s": 18.3396,
       "duration_range": [
-        16.2,
-        21.5
+        16.6,
+        20.2
       ],
-      "mean_main_tokens": 109227.2,
-      "mean_subagent_tokens": 29374.4,
+      "mean_main_tokens": 114505.4,
+      "mean_subagent_tokens": 29388.2,
       "mean_subagent_turns": 3.4,
       "mean_agent_cost_usd": 0.0048,
       "mean_tracker_calls": null,
