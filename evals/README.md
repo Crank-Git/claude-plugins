@@ -891,6 +891,9 @@ Stage D. It does not name a revert. All three cases start from `_fixture_deploy`
 python3 scripts/run-evals.py --plugin-dir issue-flow --suite pm --tag deploy --runs 3 --max-cost-usd 15
 ```
 
+The results on `dev` (7cbd4c7) are in `evals/candidates/137-revert-offer/dev/`. No run of
+the two revert cases opened a revert pull request, and each run of the control passed.
+
 ## The worker suite
 
 The worker suite measures the `issue-worker` agent on fixed issues. Each case gives one
