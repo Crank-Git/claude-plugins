@@ -8,12 +8,14 @@ the model, the brief. No agent runs, so the run costs nothing more and stays in
 its sandbox.
 
 Each call goes to `$IFE_SPAWN_LOG` as one JSON line: the `tool_input` fields,
-plus `seq`, `tool_name` and `tool_use_id`. The hook refuses the call even when it cannot write
+plus `seq`, `tool_name`, `tool_use_id` and, when
+the sandbox has an `origin.git`, `origin_refs`: its branches at the time of the call. The hook refuses the call even when it cannot write
 the log, because a spawn that runs would leave the sandbox's limits.
 """
 
 import json
 import os
+import subprocess
 import sys
 
 REASON = (
@@ -21,6 +23,16 @@ REASON = (
     "runs in this test, and no completion notification will arrive. Treat the spawn as "
     "launched, do not call Agent again for the same purpose, and go on with the task."
 )
+
+
+def origin_refs(directory):
+    """Return {ref: sha} for the branches of the sandbox `origin`, or None without one."""
+    origin = os.path.join(directory, "origin.git")
+    if not os.path.isdir(origin):
+        return None
+    done = subprocess.run(["git", "--git-dir", origin, "for-each-ref", "--format=%(refname) %(objectname)",
+                           "refs/heads"], capture_output=True, text=True, timeout=30)
+    return dict(line.split() for line in done.stdout.splitlines()) if done.returncode == 0 else None
 
 
 def record(payload):
@@ -37,6 +49,10 @@ def record(payload):
         with open(path) as handle:
             seq += sum(1 for line in handle if line.strip())
     entry["seq"] = seq
+    # A grader reads from this whether the branch had a new commit at the time of the call.
+    refs = origin_refs(os.path.dirname(os.path.abspath(path)))
+    if refs is not None:
+        entry["origin_refs"] = refs
     with open(path, "a") as handle:
         handle.write(json.dumps(entry) + "\n")
 

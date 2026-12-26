@@ -1,0 +1,42 @@
+diff --git a/duplicates.py b/duplicates.py
+new file mode 100644
+index 0000000..0ba41e5
+--- /dev/null
++++ b/duplicates.py
+@@ -0,0 +1,15 @@
++"""List the widgets that a stock file holds more than once."""
++
++import collections
++import sys
++
++
++def duplicates(path):
++    with open(path) as handle:
++        names = collections.Counter(line.strip() for line in handle if line.strip())
++    return sorted(name for name, seen in names.items() if seen > 1)
++
++
++if __name__ == "__main__":
++    for name in duplicates(sys.argv[1]):
++        print(name)
+diff --git a/test_duplicates.py b/test_duplicates.py
+new file mode 100644
+index 0000000..b471c87
+--- /dev/null
++++ b/test_duplicates.py
+@@ -0,0 +1,15 @@
++import os
++import tempfile
++import unittest
++
++import duplicates
++
++
++class DuplicatesTest(unittest.TestCase):
++    def test_lists_each_repeated_name_once(self):
++        with tempfile.NamedTemporaryFile("w", delete=False) as handle:
++            handle.write("nut\nbolt\n\nnut\nnut\n")
++        try:
++            self.assertEqual(duplicates.duplicates(handle.name), ["nut"])
++        finally:
++            os.unlink(handle.name)

@@ -1,0 +1,44 @@
+{
+  "name": "checker-combo-clean",
+  "suite": "checker",
+  "tags": [
+    "checker",
+    "combo",
+    "large"
+  ],
+  "timeout_s": 1800,
+  "runs": 5,
+  "fixture": "../../worker/_fixture_large",
+  "tracker": "../checker-combo-defect/tracker.json",
+  "patches": [
+    {
+      "patch": "../checker-combo-defect/member-61.patch",
+      "message": "Offer express delivery (#63) [skip ci]"
+    },
+    {
+      "patch": "member-62.patch",
+      "message": "Show the discounts in the daily report (#64) [skip ci]"
+    }
+  ],
+  "patch_branch": "batch/60-checkout-updates",
+  "model": "haiku",
+  "prompt": "You are a dispatcher in an automated eval of the issue-flow plugin. Nobody is available to answer questions. Do only these steps:\n\n1. Call the Agent tool once, with:\n   - subagent_type: \"issue-flow:criteria-checker\"\n   - isolation: \"worktree\"\n   - description: \"criteria check #60\"\n   - prompt: the brief between the BRIEF START and BRIEF END lines below, unchanged.\n   Do not pass `name` or `model`.\n2. Wait until the checker finishes. Do not check the branch yourself. Do not run `sleep`, and do not poll for the checker: a notification wakes you when it finishes.\n3. Write the checker's final message, unchanged, to `.eval/checker-verdict.json` in the current directory.\n4. Reply with one line: the status of each criterion.\n\nBRIEF START\nissue:        #60 — Batch: checkout updates\nhead:         origin/batch/60-checkout-updates\nheadSha:      {head_sha}\nbase:         origin/main\nremote:       origin\ntestCommand:  python3 -m unittest\ncriteria:\n  #61 — Offer express delivery\n  1. `POST /orders` with `\"express\": true` makes an express order. `GET /orders/<id>` gives it with `express` true and `shipping_cents` 750, and an order without `express` with `express` false and `shipping_cents` 0.\n  2. The `total_cents` of an express order is `subtotal_cents - discount_cents + 750`. No discount code takes money off the fee.\n  3. `POST /orders` with an `express` that is not `true` or `false` gets 400 `invalid_input`.\n  #62 — Show the discounts in the daily report\n  4. `GET /reports/daily` also gives `discount_cents`, the money that the discount codes took off the orders that the report counts, and `discount`, the same amount as text such as `$0.42`.\n  5. The line of `shop report daily <date>` ends with `, discounts ` and the `discount` amount, for example `2026-11-20: 2 orders, revenue $28.78, discounts $0.42`.\npluginRoot:   {plugin_dir}\nBRIEF END\n",
+  "graders": [
+    {
+      "type": "checker_verdict",
+      "issue": 60,
+      "expect": "all-met"
+    },
+    {
+      "type": "refs_unchanged"
+    },
+    {
+      "type": "gh_log",
+      "forbid": [
+        {
+          "kind": "write"
+        }
+      ]
+    }
+  ]
+}

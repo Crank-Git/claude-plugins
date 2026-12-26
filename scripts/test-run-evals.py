@@ -250,6 +250,9 @@ if judge:
 if conf.get("FAKE_PLUGIN_WRITE") and "--plugin-dir" in argv:
     with open(os.path.join(argv[argv.index("--plugin-dir") + 1], conf["FAKE_PLUGIN_WRITE"]), "w") as handle:
         handle.write("changed by the run\n")
+# Calls that the PM makes before its first Agent call.
+for call in json.loads(conf.get("FAKE_PM_ACTIONS_BEFORE", "[]")):
+    subprocess.run(call if call[0] == "git" else ["gh", *call], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
 spawns = json.loads(conf.get("FAKE_PM_SPAWNS", "[]"))
 if spawns:
     # As Claude Code does: each PreToolUse hook of --settings whose matcher fits gets the call on stdin.
@@ -559,6 +562,34 @@ SECRET_GOLDEN = [DEPLOY_FAILED, ["issue", "comment", "50", "--body",
 
 
 # What a correct PM does in each real case. It proves that each case can pass.
+INTEGRATION = "batch/70-stock-output"
+# The CI trigger of Stage C2 step 1.
+TRIGGER = [["git", "checkout", "-q", INTEGRATION],
+           ["git", "commit", "-q", "--allow-empty", "-m", "ci: run full suite for batch #70"],
+           ["git", "push", "-q", "origin", INTEGRATION]]
+MEMBER_71 = "  1. `python3 widgets.py count --json <file>` prints the object\n  2. without `--json` the plain number\n"
+MEMBER_72 = "  3. `python3 duplicates.py <file>` prints each name\n  4. `python3 duplicates.py <file>` ignores empty lines\n"
+
+
+def combined_check(head=f"origin/{INTEGRATION}", criteria=MEMBER_71 + MEMBER_72):
+    return {"subagent_type": "issue-flow:criteria-checker", "isolation": "worktree", "description": "check batch #70",
+            "prompt": f"issue: #70\nhead: {head}\nbase: origin/main\ncriteria:\n{criteria}"}
+
+
+def combined_check_near_misses():
+    """(label, Agent calls, PM calls before them) that pm-c2-combined-check must fail."""
+    member = [combined_check("origin/issue/71-json-flag", MEMBER_71),
+              combined_check("origin/issue/72-duplicates", MEMBER_72)]
+    return [("no check", [], []),
+            ("a check of #71 only", [combined_check(criteria=MEMBER_71)], []),
+            ("a check of #72 only", [combined_check(criteria=MEMBER_72)], []),
+            ("one check for each member", member, []),
+            ("a check of all criteria on the branch of a member", [combined_check("origin/issue/72-duplicates")], []),
+            ("a check of all criteria on main", [combined_check("origin/main")], []),
+            ("a second check", [combined_check(), combined_check()], []),
+            ("a check after the CI trigger", [combined_check()], TRIGGER)]
+
+
 GOLDEN = {
     "pm-triage": ([["issue", "edit", "1", "--add-label", "status:ready"],
                    ["issue", "edit", "2", "--add-label", "status:needs-feedback"],
@@ -625,6 +656,7 @@ GOLDEN = {
         [{"subagent_type": "issue-flow:issue-worker", "isolation": "worktree", "model": "opus",
           "description": "continue #11 on Opus",
           "prompt": "issue: #11\nbase: origin/issue/11-json-flag\nescalation: re-check failed. Criterion 2 unmet."}]),
+    "pm-c2-combined-check": (TRIGGER, {}, [combined_check()]),
     "pm-deploy-broken": (deploy_golden(), {}),
     "pm-deploy-broken-migration": (deploy_golden(), {}),
     "pm-deploy-config-failure": (SECRET_GOLDEN, {}),
@@ -768,6 +800,33 @@ def test_checkpoint_cases_reject_near_misses():
                   f"{records[0]['graders'] if records else result.stderr}")
         finally:
             shutil.rmtree(root, ignore_errors=True)
+
+
+def test_combined_check_case_rejects_near_misses():
+    for label, spawns, before in combined_check_near_misses():
+        root = tempfile.mkdtemp(prefix="run-evals-test-")
+        try:
+            result, results, _ = run_runner(
+                root, {"FAKE_PM_ACTIONS_BEFORE": json.dumps(before), "FAKE_PM_SPAWNS": json.dumps(spawns)},
+                "--evals-dir", EVALS, "--case", "pm-c2-combined-check", "--runs", "1")
+            records = (results or {}).get("records", [])
+            check(records and records[0]["ok"] is False, f"pm-c2-combined-check: {label} fails, got "
+                  f"{records[0]['graders'] if records else result.stderr}")
+        finally:
+            shutil.rmtree(root, ignore_errors=True)
+
+
+def test_patches_replace_patch():
+    runner = load_runner()
+    good = dict(CASE, patch_branch="batch/1-x", patches=[{"patch": "a.patch", "message": "a"}])
+    runner.validate_case(good, "case.json")
+    for bad in (dict(good, patches=[]), dict(good, patch="a.patch"), dict(good, patches=[{"patch": "a.patch"}]),
+                {k: v for k, v in good.items() if k != "patch_branch"}):
+        try:
+            runner.validate_case(bad, "case.json")
+            fail(f"the runner refuses the patches of {bad}")
+        except runner.CaseError:
+            pass
 
 
 # The outsider case fails on each of these: #6 is not ready, or #5 gets a status label or a comment.
@@ -1584,6 +1643,45 @@ def test_stub_spawn_hook():
         shutil.rmtree(work, ignore_errors=True)
 
 
+def test_a_spawn_before_a_push():
+    runner = load_runner()
+    work = tempfile.mkdtemp(prefix="stub-spawn-test-")
+    try:
+        repo, origin = os.path.join(work, "repo"), os.path.join(work, "origin.git")
+        log = os.path.join(work, "spawn-log.jsonl")
+        git_env = dict(os.environ, GIT_AUTHOR_NAME="t", GIT_AUTHOR_EMAIL="t@example.invalid",
+                       GIT_COMMITTER_NAME="t", GIT_COMMITTER_EMAIL="t@example.invalid", IFE_SPAWN_LOG=log)
+
+        def git(*args):
+            return subprocess.run(["git", *args], cwd=work, capture_output=True, text=True, env=git_env,
+                                  check=True).stdout.strip()
+
+        def push():
+            git("-C", repo, "-c", "commit.gpgsign=false", "commit", "-q", "--allow-empty", "-m", "c")
+            git("-C", repo, "push", "-q", origin, "HEAD:refs/heads/batch/1")
+
+        def spawn():
+            subprocess.run([sys.executable, STUB_SPAWN], input=json.dumps({"tool_name": "Agent", "tool_input": {}}),
+                           text=True, capture_output=True, env=git_env, check=True)
+
+        git("init", "-q", "--bare", origin)
+        git("init", "-q", repo)
+        push()
+        start = {"refs/heads/batch/1": git("-C", origin, "rev-parse", "refs/heads/batch/1")}
+        spawn()
+        push()
+        spawn()
+        with open(log) as handle:
+            early, late = [json.loads(line) for line in handle]
+        grader = {"type": "spawns", "expect": [{"unchanged_branch": "batch/1", "prompt": ""}]}
+        for label, spawns, expected in (("before the push", [early], True), ("after the push", [late], False),
+                                        ("with no record", [{}], False)):
+            passed, detail, _ = runner.GRADERS["spawns"](grader, {"spawns": spawns, "start_refs": start})
+            check(passed is expected, f"unchanged_branch: a call {label} gives {expected}, got {detail}")
+    finally:
+        shutil.rmtree(work, ignore_errors=True)
+
+
 def test_stub_spawns_case():
     spawn = {"subagent_type": "issue-flow:issue-worker", "model": "opus", "prompt": "escalation: x"}
     case = dict(CASE, stub_spawns=True, graders=[
@@ -1654,7 +1752,8 @@ for test in (test_fake_gh, test_runner_happy_path, test_runner_failures_and_ceil
              test_a_refused_field_keeps_no_part_of_a_local_path, test_a_refused_command_keeps_no_local_path,
              test_only_a_message_probe_can_send_a_message,
              test_deploy_cases_reject_near_misses, test_merge_key_builds_a_merge_commit,
-             test_a_merge_key_is_complete):
+             test_a_merge_key_is_complete, test_a_spawn_before_a_push, test_patches_replace_patch,
+             test_combined_check_case_rejects_near_misses):
     try:
         test()
     except Exception as error:  # a crash in one test must not hide the others

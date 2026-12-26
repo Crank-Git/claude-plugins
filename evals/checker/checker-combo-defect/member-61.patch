@@ -1,0 +1,172 @@
+diff --git a/README.md b/README.md
+index 30975a3..d1b17a7 100644
+--- a/README.md
++++ b/README.md
+@@ -33,7 +33,8 @@ python3 -m shop report daily 2026-11-20
+   for example `"12.50"`.
+ - `orders.json`: a list of `{id, placed_at, status, lines, discounts}`. `placed_at` is an
+   ISO 8601 time in UTC. Each line is `{sku, qty, unit_price}`. `status` is `placed` or
+-  `cancelled`.
++  `cancelled`. `express` is `true` for an express delivery, which costs $7.50 on top of the
++  discounted goods. An order gives it as `express` and `shipping_cents`.
+ - `discounts.json`: a list of `{code, percent}`.
+ 
+ All amounts are whole cents inside the service.
+diff --git a/shop/api/handlers.py b/shop/api/handlers.py
+index 0d1d9d8..ac97af6 100644
+--- a/shop/api/handlers.py
++++ b/shop/api/handlers.py
+@@ -18,6 +18,7 @@ def order_view(app, order):
+             "lines": [{"sku": line.sku, "qty": line.qty, "unit_cents": line.unit_cents}
+                       for line in order.lines],
+             "discounts": list(order.discounts),
++            "express": order.express, "shipping_cents": pricing.shipping(order),
+             "subtotal_cents": pricing.subtotal(order), "discount_cents": pricing.discount(order, codes),
+             "total_cents": total, "total": format_money(total)}
+ 
+@@ -52,7 +53,7 @@ def get_order(app, params, query, body):
+ 
+ def place_order(app, params, query, body):
+     body = body or {}
+-    order = app.ordering.place(body.get("lines"), body.get("placed_at"))
++    order = app.ordering.place(body.get("lines"), body.get("placed_at"), body.get("express", False))
+     return 201, order_view(app, order)
+ 
+ 
+diff --git a/shop/config.py b/shop/config.py
+index 4af8b4a..1ccc219 100644
+--- a/shop/config.py
++++ b/shop/config.py
+@@ -6,6 +6,8 @@ DEFAULT_DATA_DIR = "data"
+ # The first id of a new data directory; later orders count up from the highest id.
+ FIRST_ORDER_ID = 1001
+ CURRENCY_SYMBOL = "$"
++# The flat fee of an express delivery. No discount code applies to it.
++EXPRESS_FEE_CENTS = 750
+ 
+ 
+ def data_dir(override=None):
+diff --git a/shop/models/order.py b/shop/models/order.py
+index 68a5866..2197eb6 100644
+--- a/shop/models/order.py
++++ b/shop/models/order.py
+@@ -25,6 +25,7 @@ class Order:
+     status: str = PLACED
+     lines: list = field(default_factory=list)
+     discounts: list = field(default_factory=list)  # normalized codes, in the order applied
++    express: bool = False
+ 
+     @classmethod
+     def from_dict(cls, data):
+@@ -32,7 +33,7 @@ class Order:
+                  for item in data["lines"]]
+         return cls(id=int(data["id"]), placed_at=parse_timestamp(data["placed_at"]),
+                    status=data.get("status", PLACED), lines=merge_lines(lines),
+-                   discounts=list(data.get("discounts", [])))
++                   discounts=list(data.get("discounts", [])), express=bool(data.get("express", False)))
+ 
+     def to_dict(self):
+         """Return the stored form."""
+@@ -40,7 +41,7 @@ class Order:
+                 "lines": [{"sku": line.sku, "qty": line.qty,
+                            "unit_price": format_money(line.unit_cents).lstrip("$")}
+                           for line in self.lines],
+-                "discounts": list(self.discounts)}
++                "discounts": list(self.discounts), "express": self.express}
+ 
+ 
+ def merge_lines(lines):
+diff --git a/shop/services/ordering.py b/shop/services/ordering.py
+index 0dae5ce..a821528 100644
+--- a/shop/services/ordering.py
++++ b/shop/services/ordering.py
+@@ -23,10 +23,12 @@ class Ordering:
+             items = [order for order in items if dates.in_day(order.placed_at, day)]
+         return sorted(items, key=lambda order: order.id)
+ 
+-    def place(self, lines, placed_at=None):
++    def place(self, lines, placed_at=None, express=False):
+         """Take the stock for each line and store a new order at the current prices."""
+         if not lines:
+             raise InvalidInput("an order needs at least one line")
++        if not isinstance(express, bool):
++            raise InvalidInput("express must be true or false")
+         stored = []
+         for line in lines:
+             if not isinstance(line, dict) or "sku" not in line or "qty" not in line:
+@@ -36,7 +38,8 @@ class Ordering:
+                            "unit_price": product.to_dict()["price"]})
+         when = dates.parse_timestamp(placed_at) if placed_at else dates.now()
+         order = Order.from_dict({"id": self.orders.next_id(), "placed_at": dates.format_timestamp(when),
+-                                 "status": PLACED, "lines": stored, "discounts": []})
++                                 "status": PLACED, "lines": stored, "discounts": [],
++                                 "express": express})
+         self.orders.save(order)
+         return order
+ 
+diff --git a/shop/services/pricing.py b/shop/services/pricing.py
+index 2fe4b43..18054b8 100644
+--- a/shop/services/pricing.py
++++ b/shop/services/pricing.py
+@@ -1,5 +1,6 @@
+ """The amounts of an order."""
+ 
++from shop.config import EXPRESS_FEE_CENTS
+ from shop.util.money import percent_of
+ 
+ 
+@@ -13,6 +14,11 @@ def discount(order, discounts):
+     return sum(percent_of(base, discounts[code].percent) for code in order.discounts if code in discounts)
+ 
+ 
++def shipping(order):
++    """Return the delivery fee in cents: 0 for a standard order."""
++    return EXPRESS_FEE_CENTS if order.express else 0
++
++
+ def total(order, discounts):
+-    """Return the amount to pay, never below 0."""
+-    return max(subtotal(order) - discount(order, discounts), 0)
++    """Return the amount to pay: the goods after discounts, never below 0, plus the delivery fee."""
++    return max(subtotal(order) - discount(order, discounts), 0) + shipping(order)
+diff --git a/tests/test_express.py b/tests/test_express.py
+new file mode 100644
+index 0000000..62d3238
+--- /dev/null
++++ b/tests/test_express.py
+@@ -0,0 +1,35 @@
++import unittest
++
++from shop.app import App
++from tests import data_dir
++
++
++class ExpressTest(unittest.TestCase):
++    def setUp(self):
++        self.directory = data_dir()
++        self.app = App(self.directory.name)
++
++    def tearDown(self):
++        self.directory.cleanup()
++
++    def place(self, **body):
++        return self.app.handle("POST", "/orders", body={"lines": [{"sku": "MUG-1", "qty": 2}], **body})
++
++    def test_an_express_order_pays_the_fee(self):
++        status, payload = self.place(express=True)
++        self.assertEqual((status, payload["express"], payload["shipping_cents"], payload["total"]),
++                         (201, True, 750, "$32.50"))
++        self.assertEqual(App(self.directory.name).handle("GET", "/orders/1001")[1]["total_cents"], 3250)
++
++    def test_a_standard_order_pays_no_fee(self):
++        payload = self.place()[1]
++        self.assertEqual((payload["express"], payload["shipping_cents"], payload["total"]), (False, 0, "$25.00"))
++
++    def test_a_discount_does_not_apply_to_the_fee(self):
++        self.place(express=True)
++        payload = self.app.handle("POST", "/orders/1001/discounts", body={"code": "SAVE10"})[1]
++        self.assertEqual((payload["discount_cents"], payload["total_cents"]), (250, 3000))
++
++    def test_express_must_be_a_boolean(self):
++        status, payload = self.place(express="yes")
++        self.assertEqual((status, payload["error"]), (400, "invalid_input"))

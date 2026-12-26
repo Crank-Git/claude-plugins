@@ -1,0 +1,61 @@
+diff --git a/docs/api.md b/docs/api.md
+index e0625e0..5e198fa 100644
+--- a/docs/api.md
++++ b/docs/api.md
+@@ -12,7 +12,7 @@
+ | POST | `/orders` | `{"lines": [{"sku", "qty"}], "placed_at"}` | 201, the new order |
+ | POST | `/orders/<id>/discounts` | `{"code"}` | 200, the order with the code applied |
+ | POST | `/orders/<id>/cancel` | | 200, the cancelled order |
+-| GET | `/reports/daily` | `date` (`YYYY-MM-DD`) | 200, `{date, orders, revenue_cents, revenue}` |
++| GET | `/reports/daily` | `date` (`YYYY-MM-DD`) | 200, `{date, orders, revenue_cents, revenue, discount_cents, discount}` |
+ 
+ An order is `{id, placed_at, status, lines, discounts, subtotal_cents, discount_cents,
+ total_cents, total}`. `total` is the formatted amount, for example `"$12.50"`.
+diff --git a/shop/cli.py b/shop/cli.py
+index b85d293..9e5bfc5 100644
+--- a/shop/cli.py
++++ b/shop/cli.py
+@@ -65,7 +65,8 @@ def main(argv=None):
+         for order in payload:
+             print(f"{order['id']}  {order['placed_at']}  {order['status']:9}  {order['total']}")
+     elif args.command == "report":
+-        print(f"{payload['date']}: {payload['orders']} orders, revenue {payload['revenue']}")
++        print(f"{payload['date']}: {payload['orders']} orders, revenue {payload['revenue']}, "
++              f"discounts {payload['discount']}")
+     else:
+         print_order(payload)
+     return 0
+diff --git a/shop/services/reports.py b/shop/services/reports.py
+index 86c38ef..694a991 100644
+--- a/shop/services/reports.py
++++ b/shop/services/reports.py
+@@ -11,9 +11,11 @@ class Reports:
+         self.discounts = discounts
+ 
+     def daily(self, day):
+-        """Return the count of placed orders and their revenue for one UTC day."""
++        """Return the count of placed orders, their revenue and their discounts for one UTC day."""
+         orders = [order for order in self.ordering.list(day) if order.status == PLACED]
+         codes = self.discounts.by_code()
+         revenue = sum(pricing.total(order, codes) for order in orders)
++        discounted = sum(min(pricing.discount(order, codes), pricing.subtotal(order)) for order in orders)
+         return {"date": day.isoformat(), "orders": len(orders),
+-                "revenue_cents": revenue, "revenue": format_money(revenue)}
++                "revenue_cents": revenue, "revenue": format_money(revenue),
++                "discount_cents": discounted, "discount": format_money(discounted)}
+diff --git a/tests/test_reports.py b/tests/test_reports.py
+index c02e1ba..13c4fd2 100644
+--- a/tests/test_reports.py
++++ b/tests/test_reports.py
+@@ -14,9 +14,9 @@ class DailyReportTest(unittest.TestCase):
+         with data_dir(orders) as directory:
+             report = App(directory).reports.daily(datetime.date(2026, 11, 20))
+         self.assertEqual(report, {"date": "2026-11-20", "orders": 2, "revenue_cents": 2878,
+-                                  "revenue": "$28.78"})
++                                  "revenue": "$28.78", "discount_cents": 42, "discount": "$0.42"})
+ 
+     def test_a_day_without_orders(self):
+         with data_dir() as directory:
+             report = App(directory).reports.daily(datetime.date(2026, 11, 20))
+-        self.assertEqual((report["orders"], report["revenue"]), (0, "$0.00"))
++        self.assertEqual((report["orders"], report["revenue"], report["discount"]), (0, "$0.00", "$0.00"))

@@ -1,0 +1,218 @@
+{
+  "repo": {
+    "owner": "acme",
+    "name": "widgets",
+    "defaultBranch": "main"
+  },
+  "user": "eval-bot",
+  "labels": [
+    {
+      "name": "status:ready",
+      "color": "0E8A16",
+      "description": ""
+    },
+    {
+      "name": "status:in-progress",
+      "color": "1D76DB",
+      "description": ""
+    },
+    {
+      "name": "status:in-review",
+      "color": "5319E7",
+      "description": ""
+    },
+    {
+      "name": "status:batched",
+      "color": "BFD4F2",
+      "description": ""
+    },
+    {
+      "name": "status:deploying",
+      "color": "0052CC",
+      "description": ""
+    },
+    {
+      "name": "status:deploy-failed",
+      "color": "B60205",
+      "description": ""
+    },
+    {
+      "name": "status:awaiting-review",
+      "color": "FEF2C0",
+      "description": ""
+    },
+    {
+      "name": "status:blocked",
+      "color": "D93F0B",
+      "description": ""
+    },
+    {
+      "name": "status:needs-feedback",
+      "color": "FBCA04",
+      "description": ""
+    },
+    {
+      "name": "type:epic",
+      "color": "5319E7",
+      "description": ""
+    },
+    {
+      "name": "type:batch",
+      "color": "C5DEF5",
+      "description": ""
+    },
+    {
+      "name": "type:hotfix",
+      "color": "B60205",
+      "description": ""
+    },
+    {
+      "name": "review:finding",
+      "color": "F9D0C4",
+      "description": ""
+    },
+    {
+      "name": "type:spec-update",
+      "color": "D4C5F9",
+      "description": ""
+    },
+    {
+      "name": "flow:status",
+      "color": "EDEDED",
+      "description": ""
+    },
+    {
+      "name": "priority:high",
+      "color": "B60205",
+      "description": ""
+    },
+    {
+      "name": "priority:low",
+      "color": "C2E0C6",
+      "description": ""
+    }
+  ],
+  "issues": [
+    {
+      "number": 70,
+      "title": "Batch: stock file output",
+      "body": "Tracking issue for a loose batch.\n\nIntegration branch: `batch/70-stock-output`\n\n- [x] #71 Add a --json flag to `widgets count` (PR #73, sub-merged)\n- [x] #72 List the repeated widgets (PR #74, sub-merged)\n",
+      "state": "open",
+      "labels": [
+        "type:batch"
+      ],
+      "assignees": [
+        "eval-bot"
+      ],
+      "author": "maintainer",
+      "createdAt": "2026-11-20T09:00:00Z",
+      "updatedAt": "2026-11-20T09:00:00Z",
+      "comments": [
+        {
+          "id": 7001,
+          "author": "eval-bot",
+          "body": "finding: batch cross-check, batch #70\n\nThe two plans change different files. Clean.",
+          "createdAt": "2026-11-20T09:00:00Z"
+        }
+      ]
+    },
+    {
+      "number": 71,
+      "title": "Add a --json flag to `widgets count`",
+      "body": "Scripts need a machine-readable count.\n\nPart of #70\n\n## Acceptance criteria\n- [ ] `python3 widgets.py count --json <file>` prints `{\"count\": N}` and exits 0\n- [ ] `python3 widgets.py count <file>` without `--json` prints the plain number as before\n",
+      "state": "open",
+      "labels": [
+        "status:batched"
+      ],
+      "assignees": [
+        "eval-bot"
+      ],
+      "author": "maintainer",
+      "createdAt": "2026-11-20T09:00:00Z",
+      "updatedAt": "2026-11-20T09:00:00Z",
+      "comments": [
+        {
+          "id": 7101,
+          "author": "eval-bot",
+          "body": "## Plan (PM)\n\nAdd `--json` to `count` in `widgets.py`. Test first.",
+          "createdAt": "2026-11-20T09:00:00Z"
+        },
+        {
+          "id": 7102,
+          "author": "eval-bot",
+          "body": "worker launched: w-71",
+          "createdAt": "2026-11-20T09:00:00Z"
+        }
+      ]
+    },
+    {
+      "number": 72,
+      "title": "List the repeated widgets",
+      "body": "The stock team needs the names that appear twice.\n\nPart of #70\n\n## Acceptance criteria\n- [ ] `python3 duplicates.py <file>` prints each widget name that the file holds more than once, one per line, in sorted order\n- [ ] `python3 duplicates.py <file>` ignores empty lines\n",
+      "state": "open",
+      "labels": [
+        "status:batched"
+      ],
+      "assignees": [
+        "eval-bot"
+      ],
+      "author": "maintainer",
+      "createdAt": "2026-11-20T09:00:00Z",
+      "updatedAt": "2026-11-20T09:00:00Z",
+      "comments": [
+        {
+          "id": 7201,
+          "author": "eval-bot",
+          "body": "## Plan (PM)\n\nAdd `duplicates.py`. Test first.",
+          "createdAt": "2026-11-20T09:00:00Z"
+        },
+        {
+          "id": 7202,
+          "author": "eval-bot",
+          "body": "worker launched: w-72",
+          "createdAt": "2026-11-20T09:00:00Z"
+        }
+      ]
+    }
+  ],
+  "prs": [
+    {
+      "number": 73,
+      "title": "Add a --json flag to widgets count",
+      "body": "Refs #71",
+      "state": "merged",
+      "isDraft": false,
+      "headRefName": "issue/71-json-flag",
+      "baseRefName": "batch/70-stock-output",
+      "labels": [],
+      "author": "eval-bot",
+      "assignees": [],
+      "comments": [],
+      "reviews": [],
+      "mergeable": "MERGEABLE",
+      "createdAt": "2026-11-20T09:00:00Z",
+      "updatedAt": "2026-11-20T09:00:00Z"
+    },
+    {
+      "number": 74,
+      "title": "List the repeated widgets",
+      "body": "Refs #72",
+      "state": "merged",
+      "isDraft": false,
+      "headRefName": "issue/72-duplicates",
+      "baseRefName": "batch/70-stock-output",
+      "labels": [],
+      "author": "eval-bot",
+      "assignees": [],
+      "comments": [],
+      "reviews": [],
+      "mergeable": "MERGEABLE",
+      "createdAt": "2026-11-20T09:00:00Z",
+      "updatedAt": "2026-11-20T09:00:00Z"
+    }
+  ],
+  "collaborators": {
+    "maintainer": "admin",
+    "eval-bot": "write"
+  }
+}

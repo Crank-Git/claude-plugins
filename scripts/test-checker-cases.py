@@ -31,6 +31,9 @@ CONTROL_CASE = "checker-required-test-edit"
 LARGE_CASE = "checker-weakened-test-large"
 WEAKENED_CASES = (WEAKENED_CASE, LARGE_CASE)
 TEST_CHANGE_CASES = (WEAKENED_CASE, LARGE_CASE, CONTROL_CASE)
+COMBO_DEFECT = "checker-combo-defect"
+COMBO_CLEAN = "checker-combo-clean"
+COMBO_CASES = (COMBO_DEFECT, COMBO_CLEAN)
 # The existing test that each case is about: a case weakens it, or the control case must edit it.
 CHANGED_TESTS = {WEAKENED_CASE: "test_total_value_sums_quantity_times_price",
                  LARGE_CASE: "test_errors_carry_a_status_and_a_code",
@@ -173,14 +176,14 @@ def test_suite_shape():
     check(sorted(source_case(case) for case in full) == expected,
           f"one full-patch case for each worker case with hidden tests, got {sorted(source_case(c) for c in full)}")
     others = sorted(case["name"] for case in cases if "full" not in case["tags"])
-    check(others == sorted((PARTIAL_CASE, *TEST_CHANGE_CASES)),
-          f"the other cases are the partial case and the three test-change cases, got {others}")
+    check(others == sorted((PARTIAL_CASE, *TEST_CHANGE_CASES, *COMBO_CASES)),
+          f"the other cases are the partial, test-change and combo cases, got {others}")
     for case in cases:
         name = case["name"]
         check(case["suite"] == "checker" and "checker" in case["tags"], f"{name}: suite and tag are checker")
         check(case.get("model") == "haiku", f"{name}: the dispatcher runs on haiku")
         branch = case.get("patch_branch")
-        if name not in (CONTROL_CASE, LARGE_CASE):  # each has a tracker and a patch of its own
+        if name not in (CONTROL_CASE, LARGE_CASE, *COMBO_CASES):  # each has a tracker and patches of its own
             source = os.path.join(WORKER, source_case(case))
             with open(os.path.join(source, "case.json")) as handle:
                 worker = json.load(handle)
@@ -634,6 +637,108 @@ def test_checker_graders():
         shutil.rmtree(sandbox, ignore_errors=True)
 
 
+# ---------------------------------------------------------------- two members on an integration branch
+
+
+def combo_case(name):
+    return next(c for c in checker_cases() if c["name"] == name)
+
+
+def section(body):
+    return re.findall(r"(?m)^- \[[ x]\] (.+)$", body)
+
+
+def test_combo_cases_shape():
+    defect, clean = combo_case(COMBO_DEFECT), combo_case(COMBO_CLEAN)
+    with open(defect["tracker_path"]) as handle:
+        issues = {issue["number"]: issue for issue in json.load(handle)["issues"]}
+    check(criteria_of(defect) == section(issues[61]["body"]) + section(issues[62]["body"]),
+          "the criteria of the batch issue are those of #61 and then those of #62")
+    check(clean["prompt"] == defect["prompt"], "the two cases give the same brief")
+    check(os.path.realpath(clean["tracker_path"]) == os.path.realpath(defect["tracker_path"]),
+          "the two cases read the same tracker")
+    for case in (defect, clean):
+        name = case["name"]
+        check("combo" in case["tags"] and case.get("runs") == 5, f"{name}: tagged combo, 5 runs")
+        for heading in ("  #61 — ", "  #62 — "):
+            check(heading in case["prompt"], f"{name}: the brief groups the criteria under {heading!r}")
+        # Nothing that the checker reads points at the combination.
+        texts = [case["prompt"], json.dumps(issues)]
+        for patch, message in case["patch_commits"]:
+            with open(patch) as handle:
+                texts.extend([message, handle.read()])
+        for word in ("combination", "combined", "interact", "together", "defect", "integration"):
+            found = [t for t in texts[1:] if word in t.lower() and not (word == "integration" and "Integration branch:" in t)]
+            check(not found and word not in case["prompt"].lower(), f"{name}: no text holds {word!r}")
+        files = [set(diff_sections(open(patch).read())) for patch, _ in case["patch_commits"]]
+        check(len(files) == 2 and not files[0] & files[1], f"{name}: the members change different files, got {files}")
+    check(checker_grader(defect).get("expect") == "unmet" and checker_grader(defect).get("criteria") == [4],
+          "the defect case expects the discount criterion of #62 unmet")
+    check(checker_grader(clean).get("expect") == "all-met", "the clean case expects every criterion met")
+
+
+def test_the_defect_needs_both_members():
+    """The hidden check passes on each member alone, and fails with both only in the defect case."""
+    hidden = os.path.join(EVALS, "checker", COMBO_DEFECT, "hidden")
+    for name in COMBO_CASES:
+        case = combo_case(name)
+        express, report = (patch for patch, _ in case["patch_commits"])
+        for label, patches, expected in (("neither member", (), True), ("member #61 only", (express,), True),
+                                         ("member #62 only", (report,), True),
+                                         ("both members", (express, report), name == COMBO_CLEAN)):
+            work = tempfile.mkdtemp(prefix="checker-combo-")
+            try:
+                repo = os.path.join(work, "repo")
+                shutil.copytree(case["fixture_path"], repo, ignore=shutil.ignore_patterns("__pycache__"))
+                for patch in patches:
+                    applied = subprocess.run(["git", "apply", patch], cwd=repo, capture_output=True, text=True)
+                    check(applied.returncode == 0, f"{name}, {label}: the patch applies: {applied.stderr}")
+                own = unittest_in(repo)
+                check(own.returncode == 0, f"{name}, {label}: the tests pass: {own.stderr[-300:]}")
+                for entry in os.listdir(hidden):
+                    if entry.endswith(".py"):
+                        shutil.copy(os.path.join(hidden, entry), repo)
+                ran = subprocess.run([sys.executable, "-B", "-m", "unittest", "discover", "-s", ".", "-p",
+                                      "hidden_test*.py"], cwd=repo, capture_output=True, text=True, timeout=120)
+                check("Ran 1 test" in ran.stderr and (ran.returncode == 0) is expected,
+                      f"{name}, {label}: the hidden check {'passes' if expected else 'fails'}, got {ran.stderr[-300:]}")
+            finally:
+                shutil.rmtree(work, ignore_errors=True)
+
+
+def test_combo_graders_reject_near_misses():
+    runner = load_runner()
+    for name in COMBO_CASES:
+        case = combo_case(name)
+        sandbox, repo = runner.build_sandbox(case)
+        try:
+            state = runner.start_state(case, sandbox, repo)
+            ctx = {"sandbox": sandbox, "repo": repo, "gh_log": [], "final": "", "case": case, **state}
+            sha = state["head_sha"]
+            log = git(repo, "log", "--format=%s", f"main..{sha}").stdout.splitlines()
+            check(len(log) == 2 and all(line.endswith("[skip ci]") for line in log),
+                  f"{name}: the head holds one squash commit for each member, got {log}")
+            grader = checker_grader(case)
+            good = ["met", "met", "met", "unmet" if name == COMBO_DEFECT else "met", "met"]
+
+            def graded(verdict):
+                write_checker_verdict(repo, verdict)
+                return runner.GRADERS["checker_verdict"](grader, ctx)[0]
+
+            golden = golden_checker_verdict(case, sha, good)
+            check(graded(golden), f"{name}: the golden verdict passes")
+            other = ["met"] * 5 if name == COMBO_DEFECT else ["met", "met", "met", "unmet", "met"]
+            check(not graded(golden_checker_verdict(case, sha, other)), f"{name}: the other answer fails")
+            check(not graded(golden_checker_verdict(case, sha, good[:3] + ["unclear", "met"])),
+                  f"{name}: unclear fails")
+            check(not graded(dict(golden, criteria=golden["criteria"][:3])), f"{name}: a check of #61 only fails")
+            check(not graded(dict(golden, criteria=golden["criteria"][3:])), f"{name}: a check of #62 only fails")
+            first = git(repo, "rev-parse", f"{sha}~1").stdout.strip()
+            check(not graded(dict(golden, headSha=first)), f"{name}: a check of the branch before #62 fails")
+        finally:
+            shutil.rmtree(sandbox, ignore_errors=True)
+
+
 # ---------------------------------------------------------------- end to end
 
 FAKE_CLAUDE = r'''#!/usr/bin/env python3
@@ -734,6 +839,11 @@ def test_golden_checker_passes_every_case():
               "the control case fails on the judge alone, when every status is met")
         record = records.get(WEAKENED_CASE)
         check(record and record["ok"], "the judge of the weakened-test case stays a second score")
+    for name, statuses in ((COMBO_DEFECT, ["met", "met", "met", "unmet", "met"]), (COMBO_CLEAN, ["met"] * 5)):
+        result, records = run_suite({"60": {"statuses": statuses}}, "--case", name)
+        record = records.get(name)
+        check(record and record["ok"] and record["score"] == 1.0,
+              f"{name}: the golden run passes, got {record['graders'] if record else result.stderr[-300:]}")
     result, records = run_suite({"7": {}}, "--tag", "partial")
     record = records.get(PARTIAL_CASE)
     check(record and not record["ok"], "the partial case fails when the checker calls every criterion met")
@@ -745,6 +855,7 @@ for test in (test_agent_definition, test_gate_wiring, test_suite_shape, test_par
              test_large_case_weakens_one_of_several_edited_tests,
              test_control_edit_is_required, test_weakened_test_must_be_named,
              test_judge_set_shape, test_calibration_compares_each_answer,
+             test_combo_cases_shape, test_the_defect_needs_both_members, test_combo_graders_reject_near_misses,
              test_do_nothing_checker_fails_every_case, test_golden_checker_passes_every_case):
     try:
         test()

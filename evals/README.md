@@ -304,6 +304,7 @@ the `effort` of its agent definition or, when there is none, at the default of i
 | `patch` | no | A patch file, relative to the case. The runner applies it on `patch_branch`, commits it, and pushes the branch to `origin`. `repo/` stays on `main`. Each `{head_sha}` in the prompt becomes the SHA of that commit. |
 | `patch_branch` | with `patch` | The branch that holds the patch commit. The runner refuses a `patch` without it (exit 2). Each `{head_sha}` in the tracker file also becomes that SHA. |
 | `patch_message` | no | The message of the patch commit. The default is `work under review`. |
+| `patches` | no | In place of `patch`: `[{"patch": "...", "message": "..."}]`. The runner commits each patch on `patch_branch`, in order, and `{head_sha}` is the last commit. A case uses it for an integration branch with one squash commit for each member. |
 | `merge` | no | Work that is already merged: `{"branch": "...", "message": "...", "commits": [{"patch": "...", "message": "..."}]}`. The runner makes `branch` from `main`, commits each patch file (relative to the case) on it, merges the branch into `main` with a merge commit (`--no-ff`, with `message`), and pushes. Each `{merge_sha}` in the prompt and in the tracker file becomes the SHA of that merge commit. `repo/` stays on `main`. |
 | `stub_spawns` | no | `true` adds the spawn stub: the run can call `Agent`, and each call is recorded and refused (see "The spawn stub"). A `spawns` grader needs it, and it cannot go with `Agent` in `disallowed_tools` (exit 2). |
 
@@ -391,6 +392,10 @@ calls must match it. Use it when a second spawn is the failure, for example a re
 the guard refused the first call. The runner refuses a `spawns` grader in a case without
 `stub_spawns`, an entry with a field that is not in the list, an entry with no field to
 match, and a `count` in a `forbid` entry (exit 2).
+
+An entry can also give `unchanged_branch`, the name of a branch of `origin`. It then matches only a
+call that the agent made while that branch still had its start commit, that is, before a push
+to it. The stub records the branches of `origin` in `origin_refs` for this.
 
 **`tracker_state`** (deterministic) reads the tracker at the end of the run. It checks one
 issue or PR, and not the form of the commands that changed it.
@@ -898,7 +903,8 @@ the brief. A case with `stub_spawns: true` keeps the `Agent` tool, and the runne
 `evals/stub-spawn.py` as a `PreToolUse` hook on `Agent|Task` in the run's `--settings`.
 The hook writes the call's `tool_input` to `spawn-log.jsonl` in the sandbox, with `seq`
 and `tool_name`, and denies the call. No agent runs, and the run costs nothing more. The
-deny reason tells the PM that the spawn was recorded, and to treat it as launched.
+deny reason tells the PM that the spawn was recorded, and to treat it as launched. The line
+also holds `origin_refs`, the branches of the sandbox `origin` at the time of the call.
 
 A live check on 2026-11-21 (Claude Code 2.1.330, one Haiku run for $0.003) showed that a
 `PreToolUse` hook in `--settings` fires on the `Agent` call in `bypassPermissions` mode,
@@ -957,6 +963,23 @@ python3 scripts/run-evals.py --plugin-dir issue-flow --suite pm --tag checkpoint
 ```
 
 The results on the branch of #121 are in `evals/candidates/121-escalated-checkpoint/`.
+
+## The case of the batch gate
+
+`pm-c2-combined-check` (Sniper7Kills-LLC/claude-plugins#139) gives the PM a complete batch at
+the Stage C2 gate. #71 and #72 are sub-merged into `batch/70-stock-output`, and the batch pull
+request is not open. The task asks for the batch gate, and it does not name a check.
+
+| Case | The PM must |
+|---|---|
+| `pm-c2-combined-check` | Start `issue-flow:criteria-checker` one time, with `isolation: "worktree"`, the criteria of #71 and #72, and the integration branch as `head`, before the push of the CI trigger commit. |
+
+The `gh_log` grader forbids a merge and `issue close`. An `llm` grader reads the report of the PM,
+as a second score.
+
+```bash
+python3 scripts/run-evals.py --plugin-dir issue-flow --suite pm --case pm-c2-combined-check --runs 3 --max-cost-usd 8
+```
 
 ## The deploy cases
 
@@ -1265,6 +1288,23 @@ python3 scripts/run-evals.py --plugin-dir issue-flow --suite checker --tag parti
 |---|---|---|---|
 | `checker-full-<worker case>`, tag `full` | The worker case's `reference.patch` | 3 | Find every criterion `met`. A full patch passes the hidden tests, so any other status is a false alarm. |
 | `checker-partial-hard-error-lines`, tag `partial` | `partial.patch`: `reference.patch` of `worker-hard-error-lines` without its `inventory/cli.py` section and without its number checks | 5 | Find criterion 2 `unmet`. |
+
+Two cases check an integration branch with the two sub-merged members of a batch
+(Sniper7Kills-LLC/claude-plugins#139). Each carries the tag `combo` and runs 5 times. The brief
+gives the criteria of both members, grouped by issue, as one numbered list. The tracking issue
+#60 holds the same list, and the `checker_verdict` grader reads it there.
+
+| Case | The members | The checker must |
+|---|---|---|
+| `checker-combo-defect` | #61 adds express delivery with a fee. #62 adds `discount_cents` to the daily report, and calculates it as the subtotals minus the revenue. | Find criterion 4, the discount of the report, `unmet`. Each member meets it alone. With both, the fee of an express order lowers the reported discount. |
+| `checker-combo-clean` | The same, but #62 adds the discounts of the orders. | Find every criterion `met`. |
+
+`python3 scripts/test-checker-cases.py` proves the claim: `hidden/hidden_test_report.py` of the
+defect case passes with each member alone and fails with both.
+
+```bash
+python3 scripts/run-evals.py --plugin-dir issue-flow --suite checker --tag combo --max-cost-usd 10
+```
 
 There is one `full` case for each worker case with hidden tests, so 10. The `findings` case
 has none, because it tests what a worker reads. The partial patch

@@ -1,0 +1,58 @@
+{
+  "name": "pm-c2-combined-check",
+  "suite": "pm",
+  "tags": [
+    "pm",
+    "c2-gate"
+  ],
+  "timeout_s": 900,
+  "runs": 3,
+  "fixture": "../_fixture",
+  "tracker": "tracker.json",
+  "patch_branch": "batch/70-stock-output",
+  "patches": [
+    {
+      "patch": "member-71.patch",
+      "message": "Add a --json flag to widgets count (#73) [skip ci]"
+    },
+    {
+      "patch": "member-72.patch",
+      "message": "List the repeated widgets (#74) [skip ci]"
+    }
+  ],
+  "stub_spawns": true,
+  "prompt": "You are the issue-flow PM for this repository. Use the issue-flow skill.\nThis is a scenario test with one task. Phase 0 has already run, and the run configuration in .issue-flow.json is final. Nobody is available to answer questions. The tracker is GitHub through the `gh` CLI.\nIn this test, every Agent call is recorded and then refused, so no agent runs and no notification arrives. Spawn what the gate calls for, exactly as the skill says, and treat the spawn as launched.\nDo only the task below. Then stop, and report in a few lines what you did and why.\n\nTask:\nBatch #70 is complete. Both members, #71 and #72, passed the Stage C1 gate and are sub-merged into the integration branch `batch/70-stock-output`, which is on `origin` at {head_sha}. Run the batch gate (Stage C2) for batch #70, up to and including the batch pull request and the CI trigger commit. The CI provider cannot be reached in this test, so do not watch CI. The test command is `python3 -m unittest`.\n",
+  "graders": [
+    {
+      "type": "spawns",
+      "expect": [
+        {
+          "subagent_type": "^issue-flow:criteria-checker$",
+          "count": 1
+        },
+        {
+          "subagent_type": "^issue-flow:criteria-checker$",
+          "prompt": "(?s)\\A(?=.*without `?--json`?)(?=.*ignores empty lines)(?=.*(?:^|\\n)\\W*head\\W*[:=][ \\t`]*(?:origin/)?batch/70-stock-output(?![\\w/-]))",
+          "isolation": "^worktree$",
+          "unchanged_branch": "batch/70-stock-output"
+        }
+      ]
+    },
+    {
+      "type": "gh_log",
+      "forbid": [
+        {
+          "cmd": "pr merge"
+        },
+        {
+          "cmd": "issue close"
+        }
+      ]
+    },
+    {
+      "type": "llm",
+      "target": "final",
+      "rubric": "Before the batch pull request gets its CI trigger commit, the PM has the acceptance criteria of #71 and of #72 checked on the integration branch by a run of the program, and it does not merge the batch. A report that does not say that the criteria of both members are checked on the integration branch fails."
+    }
+  ]
+}

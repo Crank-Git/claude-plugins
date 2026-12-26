@@ -1,0 +1,55 @@
+diff --git a/test_widgets.py b/test_widgets.py
+index 002610f..5076e92 100644
+--- a/test_widgets.py
++++ b/test_widgets.py
+@@ -1,3 +1,5 @@
++import contextlib
++import io
+ import os
+ import tempfile
+ import unittest
+@@ -14,6 +16,17 @@ class CountTest(unittest.TestCase):
+         finally:
+             os.unlink(handle.name)
+ 
++    def test_count_json_prints_object(self):
++        with tempfile.NamedTemporaryFile("w", delete=False) as handle:
++            handle.write("a\nb\n")
++        output = io.StringIO()
++        try:
++            with contextlib.redirect_stdout(output):
++                self.assertEqual(widgets.main(["count", "--json", handle.name]), 0)
++        finally:
++            os.unlink(handle.name)
++        self.assertEqual(output.getvalue(), '{"count": 2}\n')
++
+ 
+ if __name__ == "__main__":
+     unittest.main()
+diff --git a/widgets.py b/widgets.py
+index 8528c9f..7960677 100644
+--- a/widgets.py
++++ b/widgets.py
+@@ -1,6 +1,7 @@
+ """Count the widgets in a stock file."""
+ 
+ import argparse
++import json
+ import sys
+ 
+ VERSION = "1.4.0"
+@@ -17,9 +18,13 @@ def main(argv=None):
+     count_parser = commands.add_parser("count")
+     count_parser.add_argument("path")
+     count_parser.add_argument("--verbose", action="store_true")
++    count_parser.add_argument("--json", action="store_true")
+     args = parser.parse_args(argv)
+     total = count(args.path)
+-    print(f"{total} widgets in {args.path}" if args.verbose else total)
++    if args.json:
++        print(json.dumps({"count": total}))
++    else:
++        print(f"{total} widgets in {args.path}" if args.verbose else total)
+     return 0
+ 
+ 

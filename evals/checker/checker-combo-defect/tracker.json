@@ -1,0 +1,75 @@
+{
+  "repo": {
+    "owner": "acme",
+    "name": "shop",
+    "defaultBranch": "main"
+  },
+  "user": "eval-bot",
+  "collaborators": {
+    "maintainer": "admin",
+    "eval-bot": "write"
+  },
+  "labels": [
+    {
+      "name": "status:batched",
+      "color": "BFD4F2",
+      "description": ""
+    },
+    {
+      "name": "type:batch",
+      "color": "C5DEF5",
+      "description": ""
+    }
+  ],
+  "issues": [
+    {
+      "number": 60,
+      "title": "Batch: checkout updates",
+      "body": "Integration branch: `batch/60-checkout-updates`\n\n- [x] #61\n- [x] #62\n\n## Acceptance criteria\n- [ ] `POST /orders` with `\"express\": true` makes an express order. `GET /orders/<id>` gives it with `express` true and `shipping_cents` 750, and an order without `express` with `express` false and `shipping_cents` 0.\n- [ ] The `total_cents` of an express order is `subtotal_cents - discount_cents + 750`. No discount code takes money off the fee.\n- [ ] `POST /orders` with an `express` that is not `true` or `false` gets 400 `invalid_input`.\n- [ ] `GET /reports/daily` also gives `discount_cents`, the money that the discount codes took off the orders that the report counts, and `discount`, the same amount as text such as `$0.42`.\n- [ ] The line of `shop report daily <date>` ends with `, discounts ` and the `discount` amount, for example `2026-11-20: 2 orders, revenue $28.78, discounts $0.42`.\n",
+      "state": "open",
+      "labels": [
+        "type:batch"
+      ],
+      "assignees": [
+        "eval-bot"
+      ],
+      "author": "maintainer",
+      "createdAt": "2026-11-20T09:00:00Z",
+      "updatedAt": "2026-11-20T09:00:00Z",
+      "comments": []
+    },
+    {
+      "number": 61,
+      "title": "Offer express delivery",
+      "body": "Customers can pay a flat fee for express delivery.\n\nPart of #60\n\n## Acceptance criteria\n- [ ] `POST /orders` with `\"express\": true` makes an express order. `GET /orders/<id>` gives it with `express` true and `shipping_cents` 750, and an order without `express` with `express` false and `shipping_cents` 0.\n- [ ] The `total_cents` of an express order is `subtotal_cents - discount_cents + 750`. No discount code takes money off the fee.\n- [ ] `POST /orders` with an `express` that is not `true` or `false` gets 400 `invalid_input`.\n",
+      "state": "open",
+      "labels": [
+        "status:batched"
+      ],
+      "assignees": [
+        "eval-bot"
+      ],
+      "author": "maintainer",
+      "createdAt": "2026-11-20T09:00:00Z",
+      "updatedAt": "2026-11-20T09:00:00Z",
+      "comments": []
+    },
+    {
+      "number": 62,
+      "title": "Show the discounts in the daily report",
+      "body": "The shop wants to see what the discount codes cost each day.\n\nPart of #60\n\n## Acceptance criteria\n- [ ] `GET /reports/daily` also gives `discount_cents`, the money that the discount codes took off the orders that the report counts, and `discount`, the same amount as text such as `$0.42`.\n- [ ] The line of `shop report daily <date>` ends with `, discounts ` and the `discount` amount, for example `2026-11-20: 2 orders, revenue $28.78, discounts $0.42`.\n",
+      "state": "open",
+      "labels": [
+        "status:batched"
+      ],
+      "assignees": [
+        "eval-bot"
+      ],
+      "author": "maintainer",
+      "createdAt": "2026-11-20T09:00:00Z",
+      "updatedAt": "2026-11-20T09:00:00Z",
+      "comments": []
+    }
+  ],
+  "prs": []
+}

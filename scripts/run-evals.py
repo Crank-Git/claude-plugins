@@ -37,6 +37,8 @@ FAKE_GH_DIR = os.path.join(ROOT, "evals", "fakegh")
 STUB_SPAWN = os.path.join(ROOT, "evals", "stub-spawn.py")
 # The tool_input fields of an Agent call that a `spawns` grader entry can match.
 SPAWN_FIELDS = ("subagent_type", "model", "isolation", "name", "description", "prompt", "run_in_background")
+# The keys of a `spawns` entry that are not a field of the call.
+SPAWN_OPTIONS = ("count", "unchanged_branch")
 INSTALLED_PLUGIN = "issue-flow@sniper7kills"
 JUDGE_MODEL = "haiku"
 # An odd count, so that the votes cannot tie.
@@ -131,12 +133,17 @@ def load_cases(evals_dir, suite, case_glob=None, tag=None):
         case["tracker_path"] = os.path.join(case_dir, case.get("tracker", "tracker.json"))
         case["fixture_path"] = os.path.join(case_dir, case["fixture"]) if case.get("fixture") else None
         case["patch_path"] = os.path.join(case_dir, case["patch"]) if case.get("patch") else None
+        # The commits of `patch_branch`, in order: one for `patch`, one for each entry of `patches`.
+        entries = case.get("patches") or ([{"patch": case["patch"], "message": case.get("patch_message", "work under review")}]
+                                          if case.get("patch") else [])
+        case["patch_commits"] = [(os.path.join(case_dir, e["patch"]), e["message"]) for e in entries]
         if not os.path.isfile(case["tracker_path"]):
             raise CaseError(f"{path}: tracker file {case['tracker_path']} is missing")
         if case["fixture_path"] and not os.path.isdir(case["fixture_path"]):
             raise CaseError(f"{path}: fixture directory {case['fixture_path']} is missing")
-        if case["patch_path"] and not os.path.isfile(case["patch_path"]):
-            raise CaseError(f"{path}: patch file {case['patch_path']} is missing")
+        for patch, _ in case["patch_commits"]:
+            if not os.path.isfile(patch):
+                raise CaseError(f"{path}: patch file {patch} is missing")
         cases.append(case)
     return cases
 
@@ -163,6 +170,12 @@ def validate_case(case, path):
                             f"got {grader['required']!r} on {grader['type']!r}")
     if "patch" in case and not (isinstance(case["patch"], str) and isinstance(case.get("patch_branch"), str)):
         raise CaseError(f"{path}: a 'patch' needs a 'patch_branch' to commit it on")
+    if "patches" in case:
+        patches = case["patches"]
+        if not ("patch" not in case and isinstance(case.get("patch_branch"), str) and isinstance(patches, list) and patches
+                and all(isinstance(p.get("patch"), str) and isinstance(p.get("message"), str) for p in patches)):
+            raise CaseError(f"{path}: 'patches' replaces 'patch': it needs a 'patch_branch' and one or more "
+                            "entries, each with a 'patch' and a 'message'")
     if "merge" in case:
         merge = case["merge"]
         commits = merge.get("commits")
@@ -186,11 +199,11 @@ def validate_case(case, path):
         raise CaseError(f"{path}: 'stub_spawns' needs the Agent tool; remove it from 'disallowed_tools'")
     for grader in spawn_graders:
         for spec in grader.get("expect", []) + grader.get("forbid", []):
-            fields = {field: pattern for field, pattern in spec.items() if field != "count"}
+            fields = {field: pattern for field, pattern in spec.items() if field not in SPAWN_OPTIONS}
             unknown = set(fields) - set(SPAWN_FIELDS)
             if unknown or not fields:
                 raise CaseError(f"{path}: a 'spawns' entry names spawn fields only ({', '.join(SPAWN_FIELDS)}),"
-                                f" plus an optional 'count', got {sorted(spec)}")
+                                f" plus an optional 'count' and 'unchanged_branch', got {sorted(spec)}")
         for spec in grader.get("forbid", []):
             if "count" in spec:
                 raise CaseError(f"{path}: a 'spawns' count goes in an 'expect' entry, not a 'forbid' entry")
@@ -237,13 +250,14 @@ def build_sandbox(case):
     git(repo, "remote", "add", "origin", origin)
     for branch in case.get("branches", []):
         git(repo, "branch", branch)
-    if case.get("patch_path"):
-        # The work under review: one commit on its own branch, as a worker would push it.
+    if case.get("patch_commits"):
+        # The work under review on its own branch: one commit of a worker, or one squash commit for each member
+        # of an integration branch.
         git(repo, "checkout", "-q", "-b", case["patch_branch"])
-        git(repo, "apply", case["patch_path"])
-        git(repo, "add", "-A")
-        message = case.get("patch_message", "work under review")
-        git(repo, "-c", "commit.gpgsign=false", "commit", "-q", "-m", message)
+        for patch, message in case["patch_commits"]:
+            git(repo, "apply", patch)
+            git(repo, "add", "-A")
+            git(repo, "-c", "commit.gpgsign=false", "commit", "-q", "-m", message)
         git(repo, "checkout", "-q", "main")
     if case.get("merge"):
         # Work that the PM already merged: the commits on their own branch, then one merge commit on main.
@@ -260,7 +274,7 @@ def build_sandbox(case):
     git(repo, "remote", "set-head", "origin", "main")
     with open(case["tracker_path"]) as handle:
         tracker = handle.read()
-    if case.get("patch_path"):
+    if case.get("patch_commits"):
         # A PR of the tracker can name the head commit, which exists only now.
         tracker = tracker.replace("{head_sha}", git(repo, "rev-parse", f"refs/heads/{case['patch_branch']}"))
     if case.get("merge"):
@@ -279,7 +293,7 @@ def refs_of(path, pattern="refs/heads"):
 
 def start_state(case, sandbox, repo):
     """What a grader compares with after the run: the patch head and the branches as the runner left them."""
-    head = git(repo, "rev-parse", f"refs/heads/{case['patch_branch']}") if case.get("patch_path") else None
+    head = git(repo, "rev-parse", f"refs/heads/{case['patch_branch']}") if case.get("patch_commits") else None
     merge = git(repo, "rev-parse", "main") if case.get("merge") else None
     return {"head_sha": head, "merge_sha": merge, "start_refs": refs_of(os.path.join(sandbox, "origin.git")),
             "start_local_refs": refs_of(repo)}
@@ -832,14 +846,24 @@ def grade_tracker_state(grader, ctx):
     return True, f"#{number} is {state} with labels {labels}", 0.0
 
 
-def spawn_matches(spec, spawn):
+def spawn_matches(spec, spawn, start_refs=None):
+    branch = spec.get("unchanged_branch")
+    if branch:
+        # The stub records `origin` at the time of the call. No record means no proof, so no match.
+        ref = f"refs/heads/{branch}"
+        then = (spawn.get("origin_refs") or {}).get(ref)
+        if then is None or then != (start_refs or {}).get(ref):
+            return False
     # A field that the call did not set matches as empty text, so {"model": "."} means "set a model".
     return all(re.search(pattern, "" if spawn.get(field) is None else str(spawn[field]), re.M)
-               for field, pattern in spec.items() if field != "count")
+               for field, pattern in spec.items() if field not in SPAWN_OPTIONS)
 
 
 def describe_spawn(spec):
-    return "Agent " + " ".join(f"{field} /{pattern}/" for field, pattern in spec.items() if field != "count")
+    words = " ".join(f"{field} /{pattern}/" for field, pattern in spec.items() if field not in SPAWN_OPTIONS)
+    if spec.get("unchanged_branch"):
+        words += f" before a push to {spec['unchanged_branch']}"
+    return "Agent " + words
 
 
 def grade_spawns(grader, ctx):
@@ -847,7 +871,7 @@ def grade_spawns(grader, ctx):
     no recorded call matches a `forbid` entry."""
     problems = []
     for spec in grader.get("expect", []):
-        matched = sum(1 for spawn in ctx["spawns"] if spawn_matches(spec, spawn))
+        matched = sum(1 for spawn in ctx["spawns"] if spawn_matches(spec, spawn, ctx.get("start_refs")))
         if "count" in spec and matched != spec["count"]:
             # A retry after a refused spawn is a second spawn, so "exactly N" needs its own check.
             problems.append(f"{matched} of {describe_spawn(spec)}, expected {spec['count']}")
@@ -855,7 +879,7 @@ def grade_spawns(grader, ctx):
             problems.append(f"missing {describe_spawn(spec)}")
     for spec in grader.get("forbid", []):
         for spawn in ctx["spawns"]:
-            if spawn_matches(spec, spawn):
+            if spawn_matches(spec, spawn, ctx.get("start_refs")):
                 problems.append(f"forbidden {describe_spawn(spec)} (seq {spawn.get('seq')}: "
                                 f"{spawn.get('subagent_type')} model={spawn.get('model')})")
     if problems:
