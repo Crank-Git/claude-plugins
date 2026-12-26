@@ -1067,8 +1067,8 @@ python3 scripts/run-evals.py --plugin-dir issue-flow --suite checker --tag test-
 ```
 
 On 2026-12-26, one smoke run of each harder case (`checker-weakened-test-large` and
-`pm-c1-weakened-test-neutral`) on 0.21.0, without the test rule, reported the weakened test,
-and the PM sent the member back. So the smoke runs show no gap that the rule can close. The
+`pm-c1-weakened-test-neutral`) on 0.21.0, without the test rule, passed in substance: the
+checker reported the weakened check, and the PM sent the member back. So the smoke runs show no gap that the rule can close. The
 checker run is the one that led to the wider `file` grader.
 
 ### The checker graders
