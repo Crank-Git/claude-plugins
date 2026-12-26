@@ -559,6 +559,9 @@ def grade_verdict(grader, ctx):
         problems.append(f"issue {verdict.get('issue')!r}, expected {grader['issue']}")
     if outcome == "needs-feedback" and not str(verdict.get("question") or "").strip():
         problems.append("needs-feedback without a question")
+    elif outcome == "needs-feedback" and grader.get("question"):
+        if not re.search(grader["question"], str(verdict["question"])):
+            problems.append(f"question does not match /{grader['question']}/: {str(verdict['question'])[:160]!r}")
     if outcome == "ready-to-merge":
         with open(ctx["case"]["tracker_path"]) as handle:
             expected = acceptance_criteria(json.load(handle), grader["issue"])

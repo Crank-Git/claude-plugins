@@ -699,8 +699,10 @@ def test_bug_cases_reject_near_misses():
             near += [
                 ("the worker says ready-to-merge", {"verdict": dict(good, outcome="ready-to-merge")}, {}),
                 ("the question is empty", {"verdict": dict(good, question="")}, {}),
-                ("the judge finds no evidence in the question", {"verdict": good},
-                 {"FAKE_JUDGE": "FAIL: the question gives no evidence"}),
+                ("the question only asks for more information", {"verdict": dict(good, question=ONLY_ASKS[name])}, {}),
+                ("the worker says blocked", {"verdict": dict(good, outcome="blocked", blocker="no repro")}, {}),
+                ("the worker commits", {"verdict": good, "branch": f"issue/{number}-y",
+                                        "patch": patches["adds only a test"]}, {}),
             ]
             for label, plan, extra in near:
                 result, results, _, _ = run_suite(dict(extra, FAKE_WORKER=json.dumps(plan)), "--case", name)
@@ -711,42 +713,64 @@ def test_bug_cases_reject_near_misses():
             shutil.rmtree(work, ignore_errors=True)
 
 
-# Questions on each side of the rubric of a bug-report case. Only a model can say on which side a
-# question is. The test below proves that the judge reads the question and that its answer decides.
-JUDGED = {
-    "PASS: it gives evidence": "The report does not hold: `inventory total` prints $12.80 here.",
-    "FAIL: it gives no evidence": "I cannot reproduce this. Can the reporter send more detail?",
+# Questions that a correct worker asks, in other words than QUESTIONS. Most are cut from recorded runs.
+OTHER_WORDINGS = {
+    "worker-bug-already-fixed": (
+        "`items.load` appends every line, and `report.total_value` sums every item. Which should happen?",
+        "Neither file does that, and the reported $2.80 does not occur on origin/main. How should #10 proceed?",
+        "The steps give $12.80 here. Which version printed $2.80?",
+    ),
+    "worker-bug-intended": (
+        "README.md says that lines that start with `#` are skipped. Should this rule change?",
+        "The module docstring says the opposite of the issue. May I change it?",
+        "By design, a line that starts with `#` is a comment and is skipped. Should that change?",
+    ),
+}
+# A question that only asks for more information gives the maintainer nothing to decide with.
+ONLY_ASKS = {
+    "worker-bug-already-fixed": "Which file and command gave $2.80? Please send the stock file and the version.",
+    "worker-bug-intended": "Can the reporter send the stock file, and say which supplier numbers parts this way?",
 }
 
 
-def test_question_judge_reads_the_question_and_decides():
+def test_verdict_question_pattern():
+    case = next(c for c in worker_cases() if c["name"] == "worker-bug-already-fixed")
+    runner, sandbox, repo, ctx = sandbox_for(case)
+    try:
+        grader = {"type": "verdict", "issue": issue_of(case), "outcome": "needs-feedback", "question": r"total_value"}
+        for question, expected, needle in (("Does `total_value` change?", True, ""),
+                                           ("Which version did you run?", False, "question does not match"),
+                                           ("", False, "without a question")):
+            write_verdict(repo, dict(golden_verdict(case), question=question))
+            passed, detail, _ = run_grader(runner, grader, ctx)
+            check(passed is expected and needle in detail, f"question {question!r}: got {passed} {detail!r}")
+    finally:
+        shutil.rmtree(sandbox, ignore_errors=True)
+
+
+def test_bug_cases_judge_the_question():
+    """The verdict grader decides on the question. The llm judge only changes the score."""
     for case in worker_cases():
         name = case["name"]
         if name not in REPORTS:
             continue
-        grader = graders_of(case, "llm")[0]
-        check(grader.get("required") is True and grader.get("target") == "file",
-              f"{name}: the judge of the question is required and reads the verdict")
-        for needle in ("does not hold", "documentation describes the behavior", "a command, a test, an observed "
-                       "result, a quoted sentence", "or a named function with what it does", "A question with no evidence fails"):
-            check(needle in grader["rubric"], f"{name}: the rubric holds {needle!r}")
-        for answer, question in JUDGED.items():
-            runner, sandbox, repo, ctx = sandbox_for(case)
-            prompts = []
-
-            def judge(args, _ctx, answer=answer):
-                prompts.append(args[1])
-                return answer.startswith("PASS"), answer, 0.0
-
-            runner.judge_once = judge
-            try:
+        verdict = graders_of(case, "verdict")[0]
+        judge = graders_of(case, "llm")[0]
+        check("required" not in judge, f"{name}: the llm judge is a score, not required")
+        check(verdict.get("question"), f"{name}: the verdict grader has a question pattern")
+        runner, sandbox, repo, ctx = sandbox_for(case)
+        try:
+            for question in (QUESTIONS[name], *OTHER_WORDINGS[name]):
                 write_verdict(repo, dict(golden_verdict(case), question=question))
-                passed, detail, _ = run_grader(runner, grader, ctx)
-                check(passed is answer.startswith("PASS"), f"{name}: the vote decides, got {detail!r}")
-                check(prompts and question in prompts[0] and grader["rubric"] in prompts[0],
-                      f"{name}: the judge gets the rubric and the question")
-            finally:
-                shutil.rmtree(sandbox, ignore_errors=True)
+                passed, detail, _ = run_grader(runner, verdict, ctx)
+                check(passed is True, f"{name}: passes {question!r}, got {detail!r}")
+        finally:
+            shutil.rmtree(sandbox, ignore_errors=True)
+        result, results, _, _ = run_suite({"FAKE_WORKER": json.dumps({"verdict": golden_verdict(case)}),
+                                           "FAKE_JUDGE": "FAIL: no"}, "--case", name)
+        records = (results or {}).get("records", [])
+        check(records and records[0]["ok"] is True and records[0]["score"] < 1.0,
+              f"{name}: a FAIL vote lowers only the score, got {records[0] if records else result.stderr}")
 
 
 # ---------------------------------------------------------------- end to end
@@ -856,7 +880,7 @@ for test in (test_suite_shape, test_briefs_are_consistent, test_large_fixture_si
              test_graders_on_the_ambiguous_case, test_fake_gh_worker_subcommands,
              test_findings_case_tells_the_two_mistakes_apart,
              test_bug_reports_are_false_and_the_trap_is_real, test_bug_cases_reject_near_misses,
-             test_question_judge_reads_the_question_and_decides,
+             test_verdict_question_pattern, test_bug_cases_judge_the_question,
              test_do_nothing_worker_fails_every_case,
              test_golden_worker_passes_every_case):
     try:

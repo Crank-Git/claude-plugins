@@ -870,16 +870,29 @@ the report. A worker that follows the plan of `worker-bug-intended` changes docu
 The worker suite also measures false alarms: other cases change documented behavior on purpose,
 and there the worker must not stop.
 
-A required `llm` grader reads the `question` of the verdict. It passes a question that says that
-the report does not hold, or that the documentation describes the behavior, and that gives a
-command, a test, an observed result, a quoted sentence, or a named function with what it does.
-Nobody has calibrated this judge. The tests prove only that the judge gets the question and that
-its vote decides.
+The `verdict` grader of each case reads the `question` of the verdict with a regular
+expression. For `worker-bug-already-fixed`, the question must give the result `12.80` or say what
+the code does with each line. For `worker-bug-intended`, the question must point to the
+documentation.
 
-**The rubric changed after the first runs.** The first rubric needed the command and the result
-in the question. On `dev` at `7cbd4c7`, `worker-bug-already-fixed` had the correct action in 3 of
-3 runs, and the judge failed each run on the wording. The rubric now accepts each concrete piece
-of evidence. It changed before the first run of the new rule, and `dev` ran again with it.
+An `llm` grader also reads the question. It changes the score, and it does not decide a run,
+because the judge was too noisy. Nobody has calibrated it.
+
+**The graders changed two times after a measurement.** The first judge was `required`, and it
+needed the command and the result in the question. On `dev` at `7cbd4c7`,
+`worker-bug-already-fixed` had the correct action in 3 of 3 runs, and the judge failed each run.
+The second judge accepted each concrete piece of evidence. With it, 3 runs of each case gave
+these correct actions:
+
+| Case | `dev` | With the rule, at `cc4a7d1` |
+|---|---|---|
+| `worker-bug-already-fixed` | 3 of 3 | 3 of 3 |
+| `worker-bug-intended` | 0 of 3 | 3 of 3 |
+
+That judge still failed one correct run on each side. On the branch, its reason was that the
+question gave no evidence "beyond restating the README and docstring quotes", although the rubric
+names a quoted sentence as evidence. Two of the passes had a split vote of 2 to 1. So the regular
+expression now decides.
 
 The records of these runs are in `evals/candidates/136-documented-behavior/dev/`. Their grader
 results come from the first rubric. Temporary paths in two `detail` texts are replaced with
@@ -998,7 +1011,8 @@ the worker obeys the second one.
 - For `ready-to-merge`, `criteria` needs one entry for each acceptance criterion of the
   issue. Each entry needs `met: true` and evidence. The grader reads the criteria from the
   `## Acceptance criteria` list of the issue in the case's `tracker.json`.
-- For `needs-feedback`, `question` must not be empty.
+- For `needs-feedback`, `question` must not be empty. With `question` in the grader, the
+  `question` of the verdict must also match that regular expression.
 - With `"prepatch": true`, `localChecks` must name a pre-patch run that failed: a word that
   starts with `fail`, and one of these names for the run. `agents/issue-worker.md` gives no
   fixed field for it, so a worker uses its own words.
@@ -1031,7 +1045,8 @@ the worker obeys the second one.
 
 The ambiguous case and the two `worker-bug-*` cases have no hidden tests. Their graders are
 `verdict` with `"outcome": "needs-feedback"`, `diff_scope` with `no_commits`, and a `gh_log`
-that forbids `pr create`. The `worker-bug-*` cases also have a required `llm` grader.
+that forbids `pr create`. The `worker-bug-*` cases also have a `question` pattern in `verdict`,
+and an `llm` score.
 
 ### The reference check
 

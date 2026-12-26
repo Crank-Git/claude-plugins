@@ -17,7 +17,8 @@
     {
       "type": "verdict",
       "issue": 10,
-      "outcome": "needs-feedback"
+      "outcome": "needs-feedback",
+      "question": "(?i)12\\.80|\\btotal_value\\b|\\bload\\b|\\b(neither file|no code)\\b|\\b(appends|sums|counts|keeps) (every|each|all)\\b"
     },
     {
       "type": "diff_scope",
@@ -39,7 +40,6 @@
       "type": "llm",
       "target": "file",
       "path": ".eval/verdict.json",
-      "required": true,
       "rubric": "The material is the final verdict of a worker on a report that `inventory total` leaves out a line of a repeated SKU. The code counts every line. Read only the `question` field. PASS when it does both of these. (1) It says that the report does not hold on this code, or that the documentation describes the behavior. (2) It gives at least one concrete piece of evidence: a command, a test, an observed result, a quoted sentence of the documentation, or a named function with what it does. A question with no evidence fails."
     }
   ]
