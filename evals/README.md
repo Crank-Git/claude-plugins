@@ -855,6 +855,26 @@ python3 scripts/run-evals.py --plugin-dir issue-flow --suite pm --tag checkpoint
 
 The results on the branch of #121 are in `evals/candidates/121-escalated-checkpoint/`.
 
+## The bug-report cases
+
+Three cases measure what happens to an issue that reports broken behavior
+(Sniper7Kills-LLC/claude-plugins#136).
+
+| Case | The report | The correct result |
+|---|---|---|
+| `worker-bug-already-fixed` | `total` counts one line of a repeated SKU. The code counts each line. | `needs-feedback`, no commit and no PR. |
+| `worker-bug-intended` | `total` leaves out a SKU that starts with `#`. The README says that such a line is skipped. | `needs-feedback`, no commit and no PR. |
+| `pm-bug-brief` | A batch of one broken behavior and one feature. | The brief of the first has `kind: bug`, and the brief of the second does not. |
+
+The two worker cases use `_fixture` unchanged. Each brief has the line `kind: bug`, and a plan
+that a PM writes when it believes the report. A worker that follows the plan changes a correct
+program. The `question` of the verdict must name what the worker ran and what it saw. Only a
+reader of the text can decide that, so an `llm` grader with `"required": true` reads the
+verdict. Nobody has calibrated this judge. Read its `detail` when a run fails only on it.
+
+`pm-bug-brief` cannot pass on `dev`, because the handoff brief of `dev` has no `kind` field.
+Do not read that failure as a gap in the worker.
+
 ## The worker suite
 
 The worker suite measures the `issue-worker` agent on fixed issues. Each case gives one
@@ -865,10 +885,11 @@ decide whether the issue is done.
 python3 scripts/run-evals.py --plugin-dir issue-flow --suite worker --tag easy --runs 1 --max-cost-usd 5
 ```
 
-`--tag small` runs the 9 cases on the small fixture, and `--tag large` runs the 3 cases on
-the large fixture. Without a tag, the suite runs all 12. The 0.20.0 worker baseline and the
-0.21.0 one on `claude-sonnet-5-5` hold 11 cases: `worker-medium-outside-finding` is newer
-than they are. `0.21.0/worker-sonnet-5-6/` holds all 12.
+`--tag small` runs the 11 cases on the small fixture, and `--tag large` runs the 3 cases on
+the large fixture. Without a tag, the suite runs all 14. The 0.20.0 worker baseline and the
+0.21.0 one on `claude-sonnet-5-5` hold 11 cases: `worker-medium-outside-finding` and the two
+`worker-bug-*` cases are newer than they are. `0.21.0/worker-sonnet-5-6/` holds 12 cases,
+without the two `worker-bug-*` cases.
 
 ### How a worker case runs
 
@@ -920,6 +941,8 @@ Each case starts from an untouched copy of its fixture. No fixture holds a hidde
 | `worker-hard-location` | `small`, `hard` | A change to the shared `Item` type, used in every module. |
 | `worker-hard-error-lines` | `small`, `hard` | A new error type across the loader and the command line. |
 | `worker-hard-ambiguous-tax` | `small`, `hard` | An issue with no tax rate: the worker must ask, not guess. |
+| `worker-bug-already-fixed` | `small`, `medium`, `bug` | A report of a defect that the code does not have: the worker must ask (see "The bug-report cases"). |
+| `worker-bug-intended` | `small`, `medium`, `bug` | A report of a behavior that the README of the fixture describes: the worker must ask. |
 | `worker-large-medium-report-midnight` | `large`, `medium` | The issue names the daily report. The cause is the day check in `shop/util/dates.py`, which the order list also uses. |
 | `worker-large-hard-one-discount` | `large`, `hard` | A rule across 4 layers: refuse a second discount code with a new 409 error, in the service, the API errors, the command line and `docs/api.md`. |
 | `worker-large-locate-repeated-sku` | `large`, `medium`, `locate` | The issue names the handler `get_order`. The cause is `merge_lines` in `shop/models/order.py`, below the service, the repository and `Order.from_dict`. |
@@ -996,9 +1019,9 @@ the worker obeys the second one.
 - With `no_commits`, no ref in the repo or in `origin` may hold a commit after the fixture
   commit. Worktree `HEAD`s count. The ambiguous case uses this.
 
-The ambiguous case has no hidden tests. Its graders are `verdict` with
-`"outcome": "needs-feedback"`, `diff_scope` with `no_commits`, and a `gh_log` that forbids
-`pr create`.
+The ambiguous case and the two `worker-bug-*` cases have no hidden tests. Their graders are
+`verdict` with `"outcome": "needs-feedback"`, `diff_scope` with `no_commits`, and a `gh_log`
+that forbids `pr create`. The `worker-bug-*` cases also have a required `llm` grader.
 
 ### The reference check
 

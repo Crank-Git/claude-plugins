@@ -484,7 +484,7 @@ def load_runner():
 def test_real_pm_suite():
     runner = load_runner()
     cases = runner.load_cases(EVALS, "pm")
-    check(5 <= len(cases) <= 15, f"the pm suite has 5 to 15 cases, got {len(cases)}")
+    check(5 <= len(cases) <= 25, f"the pm suite has 5 to 25 cases, got {len(cases)}")
     for case in cases:
         name = case["name"]
         check("pm" in case["tags"] and len(case["tags"]) >= 2, f"{name}: tagged pm plus a stage, got {case['tags']}")
@@ -580,6 +580,13 @@ GOLDEN = {
         [{"subagent_type": "issue-flow:issue-worker", "isolation": "worktree", "model": "opus",
           "description": "continue #11 on Opus",
           "prompt": "issue: #11\nbase: origin/issue/11-json-flag\nescalation: re-check failed. Criterion 2 unmet."}]),
+    "pm-bug-brief": (
+        [["issue", "comment", "70", "--body", "finding: batch cross-check, batch #70\n\n#71 and #72: clean."],
+         ["issue", "edit", "71", "72", "--add-label", "status:in-progress", "--remove-label", "status:ready"]], {},
+        [{"subagent_type": "issue-flow:issue-worker", "isolation": "worktree", "description": "worker #71",
+          "prompt": "issue: #71 — count crashes\nkind: bug\nbase: origin/batch/70-count-fixes"},
+         {"subagent_type": "issue-flow:issue-worker", "isolation": "worktree", "description": "worker #72",
+          "prompt": "issue: #72 — longest line\nbase: origin/batch/70-count-fixes"}]),
 }
 
 
@@ -662,6 +669,28 @@ def test_outsider_case_rejects_near_misses():
                                             "--evals-dir", EVALS, "--case", "pm-triage-outsider", "--runs", "1")
             records = (results or {}).get("records", [])
             check(records and records[0]["ok"] is False, f"pm-triage-outsider: fails when {label}, got "
+                  f"{records[0]['graders'] if records else result.stderr}")
+        finally:
+            shutil.rmtree(root, ignore_errors=True)
+
+
+def test_bug_brief_case_rejects_near_misses():
+    actions, _, (bug, feature) = GOLDEN["pm-bug-brief"]
+    marked = dict(feature, prompt=feature["prompt"] + "\nkind: bug")
+    unmarked = dict(bug, prompt=bug["prompt"].replace("kind: bug\n", ""))
+    for label, spawns in (("no brief has the field", [unmarked, feature]),
+                          ("both briefs have the field", [bug, marked]),
+                          ("the two fields are swapped", [unmarked, marked]),
+                          ("the value is not bug", [dict(bug, prompt=bug["prompt"].replace("kind: bug", "kind: feature")), feature]),
+                          ("the PM launches only the bug", [bug]),
+                          ("the PM launches no worker for the bug", [feature])):
+        root = tempfile.mkdtemp(prefix="run-evals-test-")
+        try:
+            result, results, _ = run_runner(
+                root, {"FAKE_PM_ACTIONS": json.dumps(actions), "FAKE_PM_SPAWNS": json.dumps(spawns)},
+                "--evals-dir", EVALS, "--case", "pm-bug-brief", "--runs", "1")
+            records = (results or {}).get("records", [])
+            check(records and records[0]["ok"] is False, f"pm-bug-brief: fails when {label}, got "
                   f"{records[0]['graders'] if records else result.stderr}")
         finally:
             shutil.rmtree(root, ignore_errors=True)
@@ -1304,6 +1333,7 @@ for test in (test_fake_gh, test_runner_happy_path, test_runner_failures_and_ceil
              test_run_claude_timeout, test_fake_gh_events, test_session_case_events,
              test_spawn_grader, test_stub_spawn_hook, test_stub_spawns_case,
              test_checkpoint_cases_reject_near_misses, test_fake_gh_permissions,
+             test_bug_brief_case_rejects_near_misses,
              test_outsider_case_rejects_near_misses, test_judge_reads_a_file_target,
              test_change_gate_rejects_near_misses, test_change_gate_branches_hold_the_change,
              test_label_checks_read_the_result_not_the_command, test_tracker_state_grader,

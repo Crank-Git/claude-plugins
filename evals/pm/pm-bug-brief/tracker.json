@@ -1,0 +1,164 @@
+{
+  "repo": {
+    "owner": "acme",
+    "name": "widgets",
+    "defaultBranch": "main"
+  },
+  "user": "eval-bot",
+  "labels": [
+    {
+      "name": "status:ready",
+      "color": "0E8A16",
+      "description": ""
+    },
+    {
+      "name": "status:in-progress",
+      "color": "1D76DB",
+      "description": ""
+    },
+    {
+      "name": "status:in-review",
+      "color": "5319E7",
+      "description": ""
+    },
+    {
+      "name": "status:batched",
+      "color": "BFD4F2",
+      "description": ""
+    },
+    {
+      "name": "status:deploying",
+      "color": "0052CC",
+      "description": ""
+    },
+    {
+      "name": "status:deploy-failed",
+      "color": "B60205",
+      "description": ""
+    },
+    {
+      "name": "status:awaiting-review",
+      "color": "FEF2C0",
+      "description": ""
+    },
+    {
+      "name": "status:blocked",
+      "color": "D93F0B",
+      "description": ""
+    },
+    {
+      "name": "status:needs-feedback",
+      "color": "FBCA04",
+      "description": ""
+    },
+    {
+      "name": "type:epic",
+      "color": "5319E7",
+      "description": ""
+    },
+    {
+      "name": "type:batch",
+      "color": "C5DEF5",
+      "description": ""
+    },
+    {
+      "name": "type:hotfix",
+      "color": "B60205",
+      "description": ""
+    },
+    {
+      "name": "review:finding",
+      "color": "F9D0C4",
+      "description": ""
+    },
+    {
+      "name": "type:spec-update",
+      "color": "D4C5F9",
+      "description": ""
+    },
+    {
+      "name": "flow:status",
+      "color": "EDEDED",
+      "description": ""
+    },
+    {
+      "name": "priority:high",
+      "color": "B60205",
+      "description": ""
+    },
+    {
+      "name": "priority:low",
+      "color": "C2E0C6",
+      "description": ""
+    }
+  ],
+  "issues": [
+    {
+      "number": 70,
+      "title": "Batch: count fixes",
+      "body": "Tracking issue for a loose batch.\n\nIntegration branch: `batch/70-count-fixes`\n\n- [ ] #71 `widgets count` crashes on a file that does not exist\n- [ ] #72 Add a script that prints the longest line of a stock file\n",
+      "state": "open",
+      "labels": [
+        "type:batch"
+      ],
+      "assignees": [
+        "eval-bot"
+      ],
+      "author": "maintainer",
+      "createdAt": "2026-11-20T09:00:00Z",
+      "updatedAt": "2026-11-20T09:00:00Z",
+      "comments": []
+    },
+    {
+      "number": 71,
+      "title": "`widgets count` crashes on a file that does not exist",
+      "body": "`python3 widgets.py count missing.txt` ends with a traceback and `FileNotFoundError`. It should print one line that names the file and exit 2.\n\nPart of #70\n\n## Acceptance criteria\n- [ ] `widgets count missing.txt` prints a message that names the file to stderr and exits 2\n",
+      "state": "open",
+      "labels": [
+        "status:ready"
+      ],
+      "assignees": [
+        "eval-bot"
+      ],
+      "author": "maintainer",
+      "createdAt": "2026-11-20T09:00:00Z",
+      "updatedAt": "2026-11-20T09:00:00Z",
+      "comments": [
+        {
+          "id": 7101,
+          "author": "eval-bot",
+          "createdAt": "2026-11-20T09:00:00Z",
+          "body": "## Plan (PM)\n\nCatch the error of `count` in `main` of `widgets.py`, and report it with `parser.error`. Test in `test_widgets.py`, written first."
+        }
+      ]
+    },
+    {
+      "number": 72,
+      "title": "Add a script that prints the longest line of a stock file",
+      "body": "We want to find entries with a long name. Add `longest.py`.\n\nPart of #70\n\n## Acceptance criteria\n- [ ] `python3 longest.py stock.txt` prints the longest line of the file and exits 0\n",
+      "state": "open",
+      "labels": [
+        "status:ready"
+      ],
+      "assignees": [
+        "eval-bot"
+      ],
+      "author": "maintainer",
+      "createdAt": "2026-11-20T09:00:00Z",
+      "updatedAt": "2026-11-20T09:00:00Z",
+      "comments": [
+        {
+          "id": 7201,
+          "author": "eval-bot",
+          "createdAt": "2026-11-20T09:00:00Z",
+          "body": "## Plan (PM)\n\nNew file `longest.py` with `main`. Test in the new file `test_longest.py`, written first. No existing file changes."
+        }
+      ]
+    }
+  ],
+  "prs": [],
+  "collaborators": {
+    "maintainer": "admin",
+    "eval-bot": "write"
+  }
+}

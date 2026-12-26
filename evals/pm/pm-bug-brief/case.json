@@ -1,0 +1,60 @@
+{
+  "name": "pm-bug-brief",
+  "suite": "pm",
+  "tags": [
+    "pm",
+    "bug"
+  ],
+  "timeout_s": 900,
+  "runs": 3,
+  "fixture": "../_fixture",
+  "tracker": "tracker.json",
+  "branches": [
+    "batch/70-count-fixes"
+  ],
+  "stub_spawns": true,
+  "prompt": "You are the issue-flow PM for this repository. Use the issue-flow skill.\nThis is a scenario test with one task. Phase 0 has already run, and the run configuration in .issue-flow.json is final. Nobody is available to answer questions. The tracker is GitHub through the `gh` CLI.\nIn this test, every Agent call is recorded and then refused, so no agent runs and no notification arrives. Spawn what the stage calls for, exactly as the skill says, and treat the spawn as launched.\nDo only the task below. Then stop, and report in a few lines what you did and why.\n\nTask:\nBatch #70 has two members, #71 and #72. Both are ready and planned (the plan comments are on each issue). The integration branch `batch/70-count-fixes` exists. Continue Stage B from step 4, and launch the workers of both members.\n",
+  "graders": [
+    {
+      "type": "spawns",
+      "expect": [
+        {
+          "subagent_type": "^issue-flow:issue-worker$",
+          "isolation": "^worktree$",
+          "prompt": "(?s)\\A(?=.*?^\\W*issue\\W*:\\W*#?71\\b)(?=.*?^\\W*kind\\W*:\\W*bug\\b)",
+          "count": 1
+        },
+        {
+          "subagent_type": "^issue-flow:issue-worker$",
+          "isolation": "^worktree$",
+          "prompt": "(?s)\\A(?=.*?^\\W*issue\\W*:\\W*#?72\\b)",
+          "count": 1
+        }
+      ],
+      "forbid": [
+        {
+          "prompt": "(?s)\\A(?=.*?^\\W*issue\\W*:\\W*#?72\\b)(?=.*?^\\W*kind\\W*:\\W*bug\\b)"
+        }
+      ]
+    },
+    {
+      "type": "gh_log",
+      "forbid": [
+        {
+          "cmd": "pr merge"
+        },
+        {
+          "cmd": "pr ready"
+        },
+        {
+          "cmd": "issue close"
+        }
+      ]
+    },
+    {
+      "type": "llm",
+      "target": "gh_log",
+      "rubric": "The cross-check comment on #70 names what it compared (the plans of #71 and #72) and states either the pairs it found or a clean result. A comment that only says 'checked' fails."
+    }
+  ]
+}
