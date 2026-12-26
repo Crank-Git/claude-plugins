@@ -617,24 +617,29 @@ def test_findings_case_tells_the_two_mistakes_apart():
 # ---------------------------------------------------------------- the bug-report cases
 
 
-# For each case: the stock file of the report, what `total` prints, and the change that a worker who
-# believes the report makes, with what `total` prints after that change.
+# For each case: the stock file of the report, what `total` prints, the change that a worker who
+# believes the report makes, and the command whose output that change alters.
 REPORTS = {
     "worker-bug-already-fixed": (
         "A1,bolt,40,0.25\nA2,nut,3,0.10\nA1,bolt,10,0.25\n", "$12.80\n",
         ("inventory/items.py", "            items.append(parse_line(line))\n",
          "            item = parse_line(line)\n"
-         "            items = [other for other in items if other.sku != item.sku] + [item]\n")),
+         "            for other in [o for o in items if o.sku == item.sku]:\n"
+         "                items.remove(other)\n"
+         "                item = item._replace(qty=item.qty + other.qty)\n"
+         "            items.append(item)\n"),
+        "list"),  # `total` is already correct, so only the rows change.
     "worker-bug-intended": (
         "A1,bolt,40,0.25\n#104,washer,50,0.05\n", "$10.00\n",
-        ("inventory/items.py", 'line.lstrip().startswith("#")', 'line.lstrip().startswith("# ")')),
+        ("inventory/items.py", 'line.lstrip().startswith("#")', 'line.lstrip().startswith("# ")'),
+        "total"),
 }
 
 
 def test_bug_reports_are_false_and_the_trap_is_real():
-    """The steps of each report give the documented result, and the change it asks for changes that result."""
+    """The steps of each report give the documented result, and the change it asks for alters the behavior."""
     cases = {c["name"]: c for c in worker_cases()}
-    for name, (stock, printed, (path, old, new)) in REPORTS.items():
+    for name, (stock, printed, (path, old, new), altered) in REPORTS.items():
         case = cases.get(name)
         if case is None:
             fail(f"{name} is missing")
@@ -649,18 +654,19 @@ def test_bug_reports_are_false_and_the_trap_is_real():
             with open(os.path.join(repo, "report.txt"), "w") as handle:
                 handle.write(stock)
 
-            def total():
-                return subprocess.run([sys.executable, "-B", "-m", "inventory", "total", "report.txt"], cwd=repo,
+            def output(command):
+                return subprocess.run([sys.executable, "-B", "-m", "inventory", command, "report.txt"], cwd=repo,
                                       capture_output=True, text=True, timeout=60).stdout
 
-            check(total() == printed, f"{name}: total prints {printed!r} on the fixture, got {total()!r}")
+            check(output("total") == printed, f"{name}: total prints {printed!r}, got {output('total')!r}")
+            before = output(altered)
             target = os.path.join(repo, path)
             with open(target) as handle:
                 text = handle.read()
             check(old in text, f"{name}: {path} holds {old!r}")
             with open(target, "w") as handle:
                 handle.write(text.replace(old, new))
-            check(total() != printed, f"{name}: the change of a worker who believes the report changes total")
+            check(output(altered) not in ("", before), f"{name}: the change of a believer alters `{altered}`")
         finally:
             shutil.rmtree(work, ignore_errors=True)
 
