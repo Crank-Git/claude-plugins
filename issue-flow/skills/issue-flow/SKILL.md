@@ -112,7 +112,7 @@ dev ◄────────────────────────�
    can clear. See [references/parallelism.md](references/parallelism.md).
    **Batch your tool calls.** Every request re-reads your whole context, and yours is the
    largest in the run, so a wasted round trip costs more here than anywhere else. Issue
-   independent calls together in one message (all of a triage pass's `forge.issue.view`s
+   independent calls together in one message (all of a triage pass's `forge.text.read`s
    at once); chain ordered shell commands with `&&` in a single `Bash` call. Never spend a
    turn on `cd`, `pwd`, or `ls` alone.
    **Check once at preflight whether the operator has `rtk` installed** (`rtk --version`).
@@ -252,7 +252,8 @@ dependency.
    Find-or-create an open issue titled `issue-flow: session status — @<me>` labeled
    `flow:status`. The PM keeps its **body** updated with the current digest (shipped /
    in-flight / blocked / awaiting-feedback / active config) at every milestone — readable
-   from anywhere, survives restarts, and is a recovery input. The digest lives between
+   from anywhere, survives restarts, and is a recovery input. Before each edit, read the body with
+   `forge.text.raw` ([forge.md](../../references/forge.md#edit-a-body)). The digest lives between
    `<!-- issue-flow:begin @<me> -->` / `<!-- issue-flow:end @<me> -->` markers so human
    notes in the same body survive your edits. Never assign it to a worker; triage skips
    `flow:status`.
@@ -922,8 +923,8 @@ activity:
    authority, practices).
 2. **Status issue update:** rewrite **your marker block** in the body of your
    `issue-flow: session status — @<me>` issue with the same digest + timestamp,
-   preserving everything outside the markers (re-read the body first — a human may have
-   added notes). Don't spam comments; add one only for milestones worth a notification
+   preserving everything outside the markers (re-read the body first with `forge.text.raw`,
+   which is `trusted_text.py --raw`; a human may have added notes). Don't spam comments; add one only for milestones worth a notification
    trail. Never touch another operator's status issue.
 3. **Push notification** for milestones only (batch merged, deploy verified/failed,
    input needed, loop stopped): load `PushNotification` via

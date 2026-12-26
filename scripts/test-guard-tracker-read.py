@@ -1,0 +1,316 @@
+#!/usr/bin/env python3
+"""Tests for issue-flow/hooks/guard-tracker-read.py."""
+
+import importlib.util
+import json
+import os
+import re
+import subprocess
+import sys
+import tempfile
+import unittest
+
+ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+PLUGIN = os.path.join(ROOT, "issue-flow")
+HOOK = os.path.join(PLUGIN, "hooks", "guard-tracker-read.py")
+
+spec = importlib.util.spec_from_file_location("guard_tracker_read", HOOK)
+guard = importlib.util.module_from_spec(spec)
+spec.loader.exec_module(guard)
+
+REFUSED = [
+    "gh issue view 5",
+    "gh issue view 5 --comments",
+    "gh pr view 5 -c",
+    "gh pr view",
+    "gh issue view 5 --json body",
+    "gh issue view 5 --json number,title,body --jq .body",
+    "gh issue view 5 --json=comments",
+    "gh pr view 5 --json state,reviews,mergeable",
+    "gh pr view 5 --json latestReviews",
+    "gh issue view 5 --json \"$FIELDS\"",
+    "gh -R o/r issue view 5",
+    "gh issue -R o/r view 5",
+    "gh issue list --json number,title,labels,body,comments",
+    "gh issue ls --state all --json comments",
+    "gh pr list --json number,body",
+    "gh pr status --json body",
+    "gh search issues foo --json number,body",
+    "gh search prs foo --json body",
+    "gh api repos/{owner}/{repo}/issues",
+    "gh api repos/o/r/issues/5",
+    "gh api /repos/o/r/issues/5/comments --paginate",
+    "gh api 'repos/o/r/issues/5/comments?per_page=100'",
+    "gh api repos/o/r/issues/comments/99 --jq .body",
+    "gh api repos/o/r/issues/5/timeline",
+    "gh api repos/o/r/pulls/5",
+    "gh api repos/o/r/pulls/5/comments",
+    "gh api repos/o/r/pulls/5/reviews",
+    "gh api repos/o/r/pulls/5/reviews/7/comments",
+    "gh api repos/$REPO/issues/$N",
+    "gh api https://api.github.com/repos/o/r/issues/5",
+    "gh api -X GET search/issues -f q=is:open",
+    "gh api --method GET repos/o/r/issues -f state=open",
+    "gh api graphql -f query='query { repository(owner:\"o\", name:\"r\") { issue(number: 5) { body } } }'",
+    "tea api /repos/{owner}/{repo}/issues/5",
+    "tea api '/repos/{owner}/{repo}/pulls?state=open&limit=50&page=1'",
+    "tea api /repos/{owner}/{repo}/pulls/5 | cat",
+    "tea api /repos/{owner}/{repo}/pulls/5 | jq .",
+    "tea api /repos/{owner}/{repo}/pulls/5 | jq -r .body",
+    "tea api /repos/{owner}/{repo}/pulls/5 | jq '{number, body}'",
+    "tea api /repos/{owner}/{repo}/pulls/5 | jq '.[\"body\"]'",
+    "tea api /repos/{owner}/{repo}/issues | jq '.[] | select(.number == 5)'",
+    "tea api /repos/{owner}/{repo}/issues | jq '.[]'",
+    "tea api /repos/{owner}/{repo}/issues | jq '.number, .'",
+    "tea api /repos/{owner}/{repo}/issues | jq -f filter.jq",
+    "tea issues 5",
+    "tea issue 5 --comments",
+    "tea i 5",
+    "tea issues list --fields index,body",
+    "tea issues --fields comments --output json",
+    "tea comments 5",
+    "tea comment 5",
+    "tea comments list 5",
+    "tea pulls 5",
+    "tea pr 5",
+    "tea pr list --fields index,body",
+    "tea pulls review-comments 5",
+    # Nothing in front of a call hides it.
+    "rtk gh issue view 5",
+    "rtk proxy gh issue view 5",
+    "GH_TOKEN=x gh issue view 5",
+    "env GH_PAGER=cat gh issue view 5",
+    "timeout 30 gh issue view 5",
+    "/opt/homebrew/bin/gh issue view 5",
+    "cd /tmp/x && gh issue view 5",
+    "git status; gh issue view 5",
+    "true || gh issue view 5",
+    "git log\ngh issue view 5",
+    "gh issue view 5 | head -20",
+    "echo 5 | xargs gh issue view",
+    "echo 5 | xargs -I{} gh issue view {}",
+    "(cd x && gh issue view 5)",
+    "x=$(gh issue view 5); echo \"$x\"",
+    "echo \"$(gh issue view 5 --json body --jq .body)\"",
+    "echo `gh issue view 5`",
+    "for n in 1 2; do gh issue view $n; done",
+    "if gh issue view 5 >/dev/null; then echo y; fi",
+    "bash -c 'gh issue view 5'",
+    "sh -lc \"gh issue view 5\"",
+    "eval 'gh issue view 5'",
+    "bash <<'EOF'\ngh issue view 5\nEOF",
+    "cat <<EOF\n$(gh issue view 5)\nEOF",
+    "gh issue view 5 > /tmp/body.md",
+    "gh issue view 5 2>&1",
+    "gh \\\n  issue view 5",
+    "gh issue comment 5 --body x && gh issue view 5",
+]
+
+ALLOWED = [
+    "gh issue view 5 --json number,title,state,labels",
+    "gh issue view 5 --json createdAt,updatedAt,closedAt --jq .updatedAt",
+    "gh pr view 5 --json state,reviewDecision,mergeable",
+    "gh pr view 5 --json files,commits,statusCheckRollup,headRefOid",
+    "gh pr view 5 --web",
+    "gh issue view --help",
+    "gh issue view 5 --json",
+    "gh issue list",
+    "gh issue list --state all --search 'updated:>=2026-01-01'",
+    "gh issue list --search 'body in:body' --json number,title",
+    "gh pr list --head issue/5-x --state open --json number --jq '.[].number'",
+    "gh search issues body comments",
+    "gh pr diff 5",
+    "gh pr checks 5 --watch",
+    "gh issue comment 5 --body-file /tmp/c.md",
+    "gh issue comment 5 --body 'gh issue view 5'",
+    "gh issue edit 5 --body-file /tmp/b.md",
+    "gh issue edit 5 --add-label status:ready --remove-label status:blocked",
+    "gh issue create --title t --body b",
+    "gh issue close 5 --comment done",
+    "gh pr create --draft --base dev --title t --body-file /tmp/b.md",
+    "gh pr review 5 --comment --body x",
+    "gh pr merge 5 --squash --subject s --body ''",
+    "gh label list --json name",
+    "gh repo view --json visibility",
+    "gh run view 5 --log-failed",
+    "gh api user",
+    "gh api repos/o/r",
+    "gh api repos/o/r/issues/5/labels",
+    "gh api repos/o/r/issues/5/events",
+    "gh api repos/o/r/pulls/5/files",
+    "gh api repos/o/r/commits/abc/check-runs",
+    "gh api repos/o/r/collaborators/kim/permission",
+    "gh api repos/o/r/issues/5 --jq .state",
+    "gh api repos/o/r/issues/5 --jq '{number, title, state, labels: [.labels[].name]}'",
+    "gh api repos/o/r/issues/5 --silent",
+    "gh api repos/o/r/issues/5/comments -f body=hi",
+    "gh api repos/o/r/issues/5 -X PATCH -f state=closed",
+    "gh api -XPOST repos/o/r/issues/5/labels",
+    "gh api repos/o/r/issues --input /tmp/x.json",
+    "gh api graphql -f query='query { repository(owner:\"o\", name:\"r\") { pullRequest(number: 5) "
+    "{ reviewThreads(first: 50) { nodes { id isResolved } } } } }'",
+    "gh api graphql -f query='mutation { addComment(input: {subjectId: \"x\", body: \"y\"}) "
+    "{ clientMutationId } }'",
+    "tea api /user",
+    "tea api /repos/{owner}/{repo}",
+    "tea api -X POST /repos/{owner}/{repo}/issues/5/comments --data @/tmp/c.json",
+    "tea api /repos/{owner}/{repo}/pulls --data @/tmp/p.json",
+    "tea api /repos/{owner}/{repo}/pulls/5.diff",
+    "tea api /repos/{owner}/{repo}/pulls/5 | jq '{number, state, mergeable, head: .head.ref}'",
+    "tea api /repos/{owner}/{repo}/pulls/5 | jq -r .mergeable",
+    "tea issues list --state open --output json --fields index,title,labels,assignees,updated",
+    "tea issues",
+    "tea issues edit 5 --add-labels status:ready",
+    "tea issues create --title t --description d",
+    "tea issues close 5",
+    "tea comment 5 'a note'",
+    "tea comments add 5 'a note'",
+    "tea pr create --title t",
+    "tea pr merge 5 --style squash",
+    "tea pr list --fields index,title,state,mergeable",
+    "tea pr edit 5 --ready",
+    "python3 /p/scripts/trusted_text.py 5 --repo o/r --forge github",
+    "python3 \"${CLAUDE_PLUGIN_ROOT}/scripts/trusted_text.py\" 5 --raw > /tmp/body.md",
+    "git commit -m 'never run gh issue view 5'",
+    "git commit -m \"docs: replace gh issue view with the script\"",
+    "git commit -m \"$(cat <<'EOF'\nfix: the hook\n\ngh issue view 5 (no longer used)\nit's done\nEOF\n)\"",
+    "cat > /tmp/note.md <<'EOF'\ngh issue view 5\n$(gh issue view 5)\nEOF",
+    "grep -rn 'gh issue view' references/",
+    "rtk git grep \"tea comments\"",
+    "echo gh issue view",
+    "ls # gh issue view 5",
+    "command -v gh",
+    "",
+]
+
+
+class Classification(unittest.TestCase):
+    def test_refuses_each_command_that_prints_tracker_text(self):
+        for command in REFUSED:
+            with self.subTest(command=command):
+                self.assertIsNotNone(guard.find_read(command))
+
+    def test_allows_metadata_reads_writes_and_quoted_text(self):
+        for command in ALLOWED:
+            with self.subTest(command=command):
+                self.assertIsNone(guard.find_read(command))
+
+
+class RuleText(unittest.TestCase):
+    """A command that the rules tell an agent to run must pass the hook."""
+
+    FILES = ["references/forge.md", "skills/issue-flow/SKILL.md", "agents/issue-worker.md",
+             "skills/issue-flow/references/collaboration.md"]
+
+    def text(self, path):
+        with open(os.path.join(PLUGIN, path), encoding="utf-8") as handle:
+            return handle.read()
+
+    def test_every_command_in_the_forge_tables_passes(self):
+        for row in self.text("references/forge.md").splitlines():
+            if not row.startswith("| `forge."):
+                continue
+            for code in re.findall(r"`((?:gh|tea) [^`]*)`", row.replace("\\|", "\0")):
+                with self.subTest(code=code):
+                    self.assertIsNone(guard.find_read(re.sub(r"<[\w-]+>", "5", code.replace("\0", "|"))))
+
+    def test_every_shell_block_passes(self):
+        for path in self.FILES:
+            for block in re.findall(r"^ *```bash\n(.*?)^ *```", self.text(path), re.M | re.S):
+                with self.subTest(path=path, block=block[:80]):
+                    self.assertIsNone(guard.find_read(block))
+
+    def test_the_worker_pull_request_lookup_passes(self):
+        lines = [line for line in self.text("agents/issue-worker.md").splitlines() if "`tea api " in line]
+        self.assertTrue(lines)
+        for line in lines:
+            for code in re.findall(r"`(tea api [^`]*)`", line):
+                self.assertIsNone(guard.find_read(code), code)
+
+
+class Hook(unittest.TestCase):
+    def setUp(self):
+        temporary = tempfile.TemporaryDirectory()
+        self.addCleanup(temporary.cleanup)
+        self.root = os.path.realpath(temporary.name)
+
+    def make(self, path, text=""):
+        path = os.path.join(self.root, path)
+        os.makedirs(os.path.dirname(path), exist_ok=True)
+        with open(path, "w") as handle:
+            handle.write(text)
+        return path
+
+    def run_hook(self, command="gh issue view 5", cwd="repo", raw=None, env=None, tool="Bash"):
+        payload = raw if raw is not None else json.dumps(
+            {"tool_name": tool, "cwd": os.path.join(self.root, cwd), "tool_input": {"command": command}})
+        environment = {name: value for name, value in os.environ.items() if name != "ISSUE_FLOW_READ_GUARD"}
+        environment.update(env or {})
+        done = subprocess.run([sys.executable, HOOK], input=payload, capture_output=True, text=True,
+                              env=environment)
+        self.assertEqual(done.returncode, 0, done.stderr)
+        return json.loads(done.stdout)["hookSpecificOutput"] if done.stdout else None
+
+    def project(self):
+        os.makedirs(os.path.join(self.root, "repo", ".git"))
+        os.makedirs(os.path.join(self.root, "repo", "src", "deep"))
+        self.make("repo/.issue-flow.json", "{}")
+
+    def test_denies_and_names_the_script_and_the_raw_option(self):
+        self.project()
+        answer = self.run_hook()
+        self.assertEqual(answer["permissionDecision"], "deny")
+        reason = answer["permissionDecisionReason"]
+        self.assertIn(os.path.join(PLUGIN, "scripts", "trusted_text.py"), reason)
+        self.assertIn("--raw", reason)
+
+    def test_denies_from_a_subdirectory(self):
+        self.project()
+        self.assertIsNotNone(self.run_hook(cwd="repo/src/deep"))
+
+    def test_denies_in_a_linked_worktree_without_its_own_file(self):
+        # `.issue-flow.json` can be untracked, so a worktree does not get a copy.
+        self.project()
+        self.make("repo/.git/worktrees/w/commondir", "../..\n")
+        self.make("elsewhere/w/.git", f"gitdir: {self.root}/repo/.git/worktrees/w\n")
+        self.assertIsNotNone(self.run_hook(cwd="elsewhere/w"))
+
+    def test_does_nothing_without_the_file(self):
+        os.makedirs(os.path.join(self.root, "repo", ".git"))
+        self.assertIsNone(self.run_hook())
+
+    def test_does_not_look_above_the_git_root(self):
+        self.make(".issue-flow.json", "{}")
+        os.makedirs(os.path.join(self.root, "repo", ".git"))
+        self.assertIsNone(self.run_hook())
+
+    def test_off(self):
+        self.project()
+        self.assertIsNone(self.run_hook(env={"ISSUE_FLOW_READ_GUARD": "off"}))
+
+    def test_any_other_value_denies(self):
+        self.project()
+        self.assertIsNotNone(self.run_hook(env={"ISSUE_FLOW_READ_GUARD": "ask"}))
+
+    def test_an_internal_fault_allows_the_call(self):
+        self.project()
+        for raw in ("not json", "[]", '{"tool_name": "Bash"}',
+                    '{"tool_name": "Bash", "tool_input": {"command": 7}, "cwd": 7}'):
+            with self.subTest(raw=raw):
+                self.assertIsNone(self.run_hook(raw=raw))
+        self.assertIsNone(self.run_hook(command="bash -c '" * 1 + "(" * 5000))
+
+    def test_ignores_other_tools(self):
+        self.project()
+        self.assertIsNone(self.run_hook(tool="Monitor"))
+
+    def test_hooks_json_runs_the_guard_on_bash(self):
+        with open(os.path.join(PLUGIN, "hooks", "hooks.json")) as handle:
+            entries = json.load(handle)["hooks"]["PreToolUse"]
+        commands = [hook["command"] for entry in entries if entry["matcher"] == "Bash"
+                    for hook in entry["hooks"]]
+        self.assertIn('python3 "${CLAUDE_PLUGIN_ROOT}/hooks/guard-tracker-read.py"', commands)
+
+
+if __name__ == "__main__":
+    unittest.main()
