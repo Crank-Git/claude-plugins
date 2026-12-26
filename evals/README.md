@@ -1345,6 +1345,20 @@ The main transcript is the agent of type `main`, the PM in an issue-flow session
 is an estimate at the prices in `issue-flow/scripts/pricing.json`. `cost_usd` from
 `claude -p` still governs the decision rules.
 
+## The probes of the worktree rules
+
+`issue-flow/skills/issue-flow/references/worktrees.md` states rules that were measured on a
+Claude Code version. `evals/probes/worktrees.py` tests them on the current version. It grades
+nothing and is not part of a suite. Each probe is one `claude -p` session, so it costs money.
+
+```bash
+python3 evals/probes/worktrees.py --list                  # the rules, the expected output, the cost
+python3 evals/probes/worktrees.py --out <dir>             # every probe
+python3 evals/probes/worktrees.py --out <dir> --probe guard
+```
+
+Change a rule only when a probe shows that it does not hold.
+
 ## Tests
 
 `python3 scripts/test-worker-cases.py` tests the worker suite and its graders, as the
