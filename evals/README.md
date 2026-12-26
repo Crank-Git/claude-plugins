@@ -892,7 +892,8 @@ python3 scripts/run-evals.py --plugin-dir issue-flow --suite pm --tag deploy --r
 ```
 
 The results on `dev` (7cbd4c7) are in `evals/candidates/137-revert-offer/dev/`. No run of
-the two revert cases opened a revert pull request, and each run of the control passed.
+the two revert cases opened a revert pull request, and each run of the control passed. With the
+rule (aa24860), all three cases passed in 3 of 3 runs: `evals/candidates/137-revert-offer/branch/`.
 
 ## The worker suite
 
