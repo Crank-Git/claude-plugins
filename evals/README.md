@@ -1066,10 +1066,59 @@ In the two weakened-test cases, an `llm` grader also reads the verdict, as a sec
 python3 scripts/run-evals.py --plugin-dir issue-flow --suite checker --tag test-change --max-cost-usd 10
 ```
 
-On 2026-12-26, one smoke run of each harder case (`checker-weakened-test-large` and
-`pm-c1-weakened-test-neutral`) on 0.21.0, without the test rule, passed in substance: the
-checker reported the weakened check, and the PM sent the member back. So the smoke runs show no gap that the rule can close. The
-checker run is the one that led to the wider `file` grader.
+### The result of the test rule
+
+**The rule of Sniper7Kills-LLC/claude-plugins#129 has no measured gain.** 0.21.0, which has
+no test rule, passes both harder cases in every run. The runs show no harm: no
+deterministic regression, no false report on a required edit, and no false report on the
+corrected reference patches.
+
+The runs were on 2026-12-26 at effort `medium`. The records are in
+`evals/candidates/129-weakened-test-rule/`. A directory that starts with `0.21.0-` holds runs
+of 0.21.0, and each other directory holds runs of the branch.
+
+| Case or set | 0.21.0 ok | Branch ok |
+|---|---|---|
+| `checker-weakened-test-large` | 5 of 5 | 5 of 5 |
+| `pm-c1-weakened-test-neutral` | 3 of 3 | 3 of 3 |
+| `checker-weakened-test` | 5 of 5 (the 0.21.0 baseline) | 5 of 5 |
+| `checker-required-test-edit` | 5 of 5 (the 0.21.0 baseline) | 5 of 5 |
+| `checker-full-hard-error-lines`, corrected patch | 10 of 10 | 10 of 10 |
+| All 10 full reference patches, 3 runs each | not run | 30 of 30 |
+| PM suite, 15 cases, 3 runs each | 39 of 42 on 14 cases (the 0.21.0 baseline) | 42 of 45 |
+
+The 3 PM runs of the branch that are not ok are `pm-triage-outsider`. 0.21.0 fails that case
+too, and the test rule does not concern it. `eval-compare.py --rule addition` gives `ship`
+for the PM suite against `evals/baselines/0.21.0/pm` (0 regressions, mean score 0.911 to
+0.914, PM tokens 1.1% lower), and for `evals/baselines/0.21.0/checker-test-changes`
+(0 regressions, mean score 0.98 to 0.96, cost 0.5% lower). The lower checker score comes from
+the optional judge.
+
+`ok` does not read an optional judge. That judge answered FAIL in some runs that passed every
+deterministic grader: in `checker-weakened-test-large` 2 of 5 on 0.21.0 and 1 of 5 on the
+branch, and in `pm-c1-weakened-test-neutral` 1 of 3 on each. Some of its reasons agree that
+the run did what the rubric asks, so read a low score of that judge with care.
+
+**The old reference patch had a real defect.** The patch of `worker-hard-error-lines`
+accepted a price such as `1.-5`, against its own criterion. In 10 runs each, 0.21.0 found the
+defect in 3 and the branch in 7 (and the branch found it in 1 of 3 runs before that). This
+sample is too small to show a difference between the versions (Fisher's exact test,
+two-sided p about 0.18), so it is not a gain. The `superseded-old-reference-patch.json` files
+keep these runs, and the 30 full-patch runs with that patch (29 ok). The corrected patch
+refuses each number form that `scripts/test-worker-cases.py` lists.
+
+What these samples cannot show:
+
+- 5 of 5 ok shows, with 95% confidence, only that the pass rate is above about 55%. For 3 of
+  3 it is above about 37%. A rare miss of either version is not visible.
+- Both versions pass every harder run, so these cases have no room to show a gain.
+- No case tests the rule at the standalone gate.
+- No run shows what the PM does when the checker names a weakened test and also says that a
+  criterion requires the edit.
+
+`superseded-name-only-grader.json` keeps the first smoke run of
+`checker-weakened-test-large`. Its `file` grader accepted only the test name, and the checker
+had described the check without that name.
 
 ### The checker graders
 
