@@ -255,24 +255,37 @@ if spawns:
     settings = json.loads(argv[argv.index("--settings") + 1]) if "--settings" in argv else {}
     commands = [hook["command"] for group in settings.get("hooks", {}).get("PreToolUse", [])
                 if re.fullmatch(group.get("matcher", ".*"), "Agent") for hook in group["hooks"]]
-    for tool_input in spawns:
+    for number, tool_input in enumerate(spawns, start=1):
         for command in commands:
             subprocess.run(command, shell=True, text=True, stdout=subprocess.DEVNULL,
                            input=json.dumps({"hook_event_name": "PreToolUse", "tool_name": "Agent",
-                                             "tool_input": tool_input}))
+                                             "tool_input": tool_input, "tool_use_id": f"toolu_spawn_{number}"}))
 for call in json.loads(conf.get("FAKE_PM_ACTIONS", "[]")):
     subprocess.run(["gh", *call], stdout=subprocess.DEVNULL)
 for path, text in json.loads(conf.get("FAKE_PM_FILES", "{}")).items():
     os.makedirs(os.path.dirname(path) or ".", exist_ok=True)
     with open(path, "w") as handle:
         handle.write(text)
-print(json.dumps({
+# `{cwd}` stands for the sandbox repo, which only the run knows.
+def here(name):
+    return json.loads(conf.get(name, "[]").replace("{cwd}", os.getcwd()))
+
+
+result = {
     "type": "result", "subtype": "success", "is_error": False, "result": "Done: triaged #1.",
+    "permission_denials": here("FAKE_DENIALS"),
     "total_cost_usd": float(conf.get("FAKE_COST", "0.5")),
     "usage": {"input_tokens": 10, "output_tokens": 20, "cache_read_input_tokens": 30,
               "cache_creation_input_tokens": 40},
     "modelUsage": {"claude-test-model": {"inputTokens": 10, "outputTokens": 20, "costUSD": 0.5}},
-    "num_turns": 4, "duration_ms": 1500, "session_id": "sess-123"}))
+    "num_turns": 4, "duration_ms": 1500, "session_id": "sess-123"}
+if argv[argv.index("--output-format") + 1] == "stream-json":
+    asked = argv[argv.index("--permission-mode") + 1]
+    init = {"type": "system", "subtype": "init", "permissionMode": conf.get("FAKE_INIT_MODE", asked)}
+    for message in [init, *here("FAKE_STREAM"), result]:
+        print(json.dumps(message))
+else:
+    print(json.dumps(result))
 '''
 
 CASE = {
@@ -876,6 +889,95 @@ GIT_ISOLATION = {"GIT_CONFIG_GLOBAL": os.devnull, "GIT_CONFIG_NOSYSTEM": "1",
                  "GIT_SSH_COMMAND": "false", "GIT_TERMINAL_PROMPT": "0"}
 
 
+def run_in_mode(extra_env, *args, case=CASE):
+    """Run the case once and return (process, results, record, the argv of the run)."""
+    root = tempfile.mkdtemp(prefix="run-evals-test-")
+    try:
+        build_evals(root, case)
+        result, results, captures = run_runner(
+            root, {"FAKE_PM_ACTIONS": GOOD_ACTIONS, "FAKE_PM_FILES": GOOD_FILES, **extra_env}, *args)
+        main = [c for c in captures if not c["judge"]]
+        record = ((results or {}).get("records") or [{}])[0]
+        return result, results or {}, record, main[0]["argv"] if main else []
+    finally:
+        shutil.rmtree(root, ignore_errors=True)
+
+
+def flag_value(argv, flag):
+    return argv[argv.index(flag) + 1] if flag in argv else None
+
+
+def test_permission_mode_default_and_auto():
+    result, results, record, argv = run_in_mode({})
+    check(flag_value(argv, "--permission-mode") == "bypassPermissions"
+          and flag_value(argv, "--output-format") == "json" and "--include-hook-events" not in argv,
+          f"the default run keeps its flags, got {argv}: {result.stderr}")
+    check(record.get("permission_mode") == "bypassPermissions" and record.get("refused_calls") == [],
+          f"the default record names its mode and no refused call, got {record}")
+    check(results.get("permission_mode") == "bypassPermissions", f"results.json names the mode, got {results}")
+
+    result, results, record, argv = run_in_mode({}, "--permission-mode", "auto")
+    check(flag_value(argv, "--permission-mode") == "auto" and flag_value(argv, "--output-format") == "stream-json"
+          and "--verbose" in argv and "--include-hook-events" in argv,
+          f"an auto run reads the stream, which names the source of a refusal, got {argv}: {result.stderr}")
+    check(record.get("ok") is True and record.get("permission_mode") == "auto" and record.get("cost_usd") == 0.5,
+          f"the stream result makes the record, got {record}")
+    check(results.get("permission_mode") == "auto", f"results.json names auto, got {results.get('permission_mode')}")
+
+    result, _, record, _ = run_in_mode({"FAKE_INIT_MODE": "default"}, "--permission-mode", "auto")
+    check(record.get("ok") is False and "default" in str(record.get("error")),
+          f"a run that started in another mode is an error, got {record.get('error')}")
+
+    result, _, _, argv = run_in_mode({}, "--permission-mode", "plan")
+    check(result.returncode == 2 and not argv, f"another mode stops the runner, got {result.returncode}")
+
+
+def test_refused_calls_name_their_source():
+    denial = lambda number, tool, **tool_input: {"tool_name": tool, "tool_use_id": number, "tool_input": tool_input}
+    reason = "Do not read tracker text directly."
+    denials = [
+        denial("toolu_mode", "Bash", command="cat {cwd}/notes.md /Users/somebody/secret https://example.com/a"),
+        denial("toolu_spawn_1", "Agent", description="build issue 1", prompt="x" * 500),
+        denial("toolu_hook", "Read", file_path="{cwd}/.issue-flow.json"),
+        denial("toolu_other", "Write", file_path=os.path.expanduser("~/notes.md")),
+        dict(denial("toolu_unchecked", "Bash", command="gh pr merge 7"), auto_mode_unchecked="no_verdict"),
+    ]
+    deny = json.dumps({"hookSpecificOutput": {"hookEventName": "PreToolUse", "permissionDecision": "deny",
+                                              "permissionDecisionReason": reason}})
+    stream = [
+        {"type": "system", "subtype": "permission_denied", "tool_name": "Bash", "tool_use_id": "toolu_mode",
+         "decision_reason_type": "classifier"},
+        {"type": "system", "subtype": "hook_response", "hook_event": "PreToolUse", "output": deny},
+        {"type": "user", "message": {"content": [
+            {"type": "tool_result", "tool_use_id": "toolu_hook", "is_error": True, "content": reason}]}},
+    ]
+    spawn = {"subagent_type": "issue-flow:issue-worker", "prompt": "x"}
+    result, _, record, _ = run_in_mode(
+        {"FAKE_DENIALS": json.dumps(denials), "FAKE_STREAM": json.dumps(stream),
+         "FAKE_PM_SPAWNS": json.dumps([spawn])},
+        "--permission-mode", "auto", case=dict(CASE, stub_spawns=True))
+    calls = record.get("refused_calls") or []
+    check([c.get("tool") for c in calls] == ["Bash", "Agent", "Read", "Write", "Bash"],
+          f"one entry per refused call, with its tool, got {calls}: {result.stderr}")
+    check([c.get("source") for c in calls]
+          == ["permission mode", "spawn stub", "hook", "unknown", "permission mode"],
+          f"each refused call names its source, or unknown, got {[c.get('source') for c in calls]}")
+    if len(calls) != 5:
+        return
+    check(calls[0]["input"] == "cat <repo>/notes.md <path> https://example.com/a",
+          f"a local path leaves the input and a URL stays, got {calls[0]['input']!r}")
+    check(calls[1]["input"] == "build issue 1", f"an Agent input is its description, got {calls[1]['input']!r}")
+    check(calls[2]["input"] == "<repo>/.issue-flow.json" and calls[3]["input"] == "<path>",
+          f"file paths lose their local part, got {calls[2]['input']!r} {calls[3]['input']!r}")
+    check("refused 5" in result.stdout, f"the summary line gives the number of refused calls, got {result.stdout!r}")
+
+
+def test_a_run_with_no_result_has_no_refused_calls():
+    record = run_in_mode({"FAKE_COST": "not a number"}, "--permission-mode", "auto")[2]
+    check("refused_calls" in record and record["refused_calls"] is None,
+          f"the refused calls of a run with no result are not known, got {record.get('refused_calls')!r}")
+
+
 def test_git_isolation_env():
     root = tempfile.mkdtemp(prefix="run-evals-test-")
     try:
@@ -1223,7 +1325,7 @@ def test_stub_spawn_hook():
     work = tempfile.mkdtemp(prefix="stub-spawn-test-")
     try:
         log = os.path.join(work, "spawn-log.jsonl")
-        payload = {"hook_event_name": "PreToolUse", "tool_name": "Agent",
+        payload = {"hook_event_name": "PreToolUse", "tool_name": "Agent", "tool_use_id": "toolu_9",
                    "tool_input": {"subagent_type": "issue-flow:issue-worker", "model": "opus", "prompt": "x"}}
         for _ in range(2):
             result = subprocess.run([sys.executable, STUB_SPAWN], input=json.dumps(payload), text=True,
@@ -1238,7 +1340,7 @@ def test_stub_spawn_hook():
             with open(log) as handle:
                 entries = [json.loads(line) for line in handle if line.strip()]
         check([e.get("seq") for e in entries] == [1, 2] and entries[0].get("model") == "opus"
-              and entries[0].get("tool_name") == "Agent",
+              and entries[0].get("tool_name") == "Agent" and entries[0].get("tool_use_id") == "toolu_9",
               f"the stub logs each call's input with a running seq, got {entries}")
     finally:
         shutil.rmtree(work, ignore_errors=True)
@@ -1307,7 +1409,9 @@ for test in (test_fake_gh, test_runner_happy_path, test_runner_failures_and_ceil
              test_outsider_case_rejects_near_misses, test_judge_reads_a_file_target,
              test_change_gate_rejects_near_misses, test_change_gate_branches_hold_the_change,
              test_label_checks_read_the_result_not_the_command, test_tracker_state_grader,
-             test_required_llm_grader, test_required_is_a_boolean_of_an_llm_grader):
+             test_required_llm_grader, test_required_is_a_boolean_of_an_llm_grader,
+             test_permission_mode_default_and_auto, test_refused_calls_name_their_source,
+             test_a_run_with_no_result_has_no_refused_calls):
     try:
         test()
     except Exception as error:  # a crash in one test must not hide the others

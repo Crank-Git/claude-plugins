@@ -3,7 +3,8 @@
 
     python3 scripts/run-evals.py --plugin-dir issue-flow --suite pm|worker|checker|review [--case <glob>]
         [--tag <tag>] [--runs N] [--out <dir>] [--max-cost-usd X] [--main-model <id>]
-        [--effort low|medium|high|xhigh|max] [--keep] [--evals-dir <dir>]
+        [--effort low|medium|high|xhigh|max] [--permission-mode bypassPermissions|auto] [--keep]
+        [--evals-dir <dir>]
 
 Each run gets a temporary sandbox. The sandbox holds a git repo whose only
 remote is a local bare repo, and a tracker.json that the fake `gh` in
@@ -45,6 +46,13 @@ FAKE_TOKEN = "ife-eval-fake-token-without-access"
 EFFORTS = ("low", "medium", "high", "xhigh", "max")
 # The effort of both 0.20.0 baselines; a run at another effort cannot be compared with them.
 DEFAULT_EFFORT = "medium"
+# A record with no `permission_mode` ran in the first one; scripts/eval-compare.py reads it so.
+PERMISSION_MODES = ("bypassPermissions", "auto")
+INPUT_LIMIT = 200
+# The field of a tool input that says what the call does, in the order of preference.
+INPUT_FIELDS = ("command", "file_path", "notebook_path", "path", "url", "query", "description", "pattern", "skill")
+# An absolute or home path. The lookbehind and `(?!//)` leave relative paths and URLs.
+LOCAL_PATH = re.compile(r"(?<![\w.>/-])(?!//)~?/[^\s'\"`;|&()<>,]+")
 # The host variables a run takes: the system basics, and what `claude -p` reads to authenticate
 # and reach the API (https://code.claude.com/docs/en/env-vars). A run gets no other host variable.
 KEEP_ENV = frozenset({
@@ -307,6 +315,87 @@ def parse_result(stdout):
     if isinstance(data, list):  # some versions print the whole message list
         data = next((m for m in reversed(data) if isinstance(m, dict) and m.get("type") == "result"), None)
     return data if isinstance(data, dict) else None
+
+
+def parse_stream(stdout):
+    """The messages of `--output-format stream-json`, one JSON object per line."""
+    messages = []
+    for line in (stdout or "").splitlines():
+        try:
+            message = json.loads(line)
+        except json.JSONDecodeError:
+            continue
+        if isinstance(message, dict):
+            messages.append(message)
+    return messages
+
+
+def content_blocks(message):
+    content = (message.get("message") or {}).get("content")
+    return [block for block in content if isinstance(block, dict)] if isinstance(content, list) else []
+
+
+def hook_deny_reasons(messages):
+    """The reason of each `PreToolUse` hook that refused a call.
+
+    A hook response names no tool call, so the reason in a tool result is the only link.
+    """
+    reasons = []
+    for message in messages:
+        if message.get("subtype") != "hook_response" or message.get("hook_event") != "PreToolUse":
+            continue
+        if message.get("exit_code") == 2:
+            reasons.append((message.get("stderr") or "").strip())
+            continue
+        try:
+            output = json.loads(message.get("output") or message.get("stdout") or "")["hookSpecificOutput"]
+            if output.get("permissionDecision") == "deny":
+                reasons.append(str(output.get("permissionDecisionReason") or "").strip())
+        except (json.JSONDecodeError, KeyError, TypeError, AttributeError):
+            continue
+    return [reason for reason in reasons if reason]
+
+
+def short_input(tool_input, places):
+    """One line that says what a refused call tried, with no local path.
+
+    `places` is [(directory, placeholder)] for the directories of the sandbox.
+    """
+    tool_input = tool_input if isinstance(tool_input, dict) else {}
+    text = next((str(tool_input[field]) for field in INPUT_FIELDS if tool_input.get(field)),
+                json.dumps(tool_input, sort_keys=True))
+    for directory, placeholder in places:
+        text = text.replace(directory, placeholder)
+    return " ".join(LOCAL_PATH.sub("<path>", text).split())[:INPUT_LIMIT]
+
+
+def refused_calls(result, messages, spawns, places):
+    """One {tool, input, source} per entry of the result's `permission_denials`.
+
+    The entry itself names no source. The source comes from the log of the spawn stub, from the
+    `permission_denied` and hook messages of the stream, or it is "unknown".
+    """
+    stubbed = {spawn.get("tool_use_id") for spawn in spawns} - {None}
+    decided = {m.get("tool_use_id"): m.get("decision_reason_type")
+               for m in messages if m.get("subtype") == "permission_denied"}
+    tool_results = {block.get("tool_use_id"): json.dumps(block.get("content"))
+                    for message in messages for block in content_blocks(message)
+                    if block.get("type") == "tool_result"}
+    reasons = [json.dumps(reason)[1:-1] for reason in hook_deny_reasons(messages)]
+    calls = []
+    for denial in result.get("permission_denials") or []:
+        call_id = denial.get("tool_use_id")
+        if call_id in stubbed:
+            source = "spawn stub"
+        elif denial.get("auto_mode_unchecked") or decided.get(call_id) in ("classifier", "mode"):
+            source = "permission mode"
+        elif any(reason in tool_results.get(call_id, "") for reason in reasons):
+            source = "hook"
+        else:
+            source = "unknown"
+        calls.append({"tool": denial.get("tool_name"),
+                      "input": short_input(denial.get("tool_input"), places), "source": source})
+    return calls
 
 
 def isolation_args(stub_spawns=False):
@@ -803,8 +892,12 @@ def run_case(case, run_number, args, variant, budget_left, run_dir):
         # A checker brief names the exact commit under review, and the runner made that commit just now.
         prompt = prompt.replace("{head_sha}", state["head_sha"])
     claude_args = ["-p", prompt, "--plugin-dir", plugin, *isolation_args(case.get("stub_spawns") is True),
-                   "--permission-mode", "bypassPermissions", "--output-format", "json",
-                   "--effort", args.effort]
+                   "--permission-mode", args.permission_mode, "--effort", args.effort]
+    if args.permission_mode == "auto":
+        # Only the stream says which mode the session started in, and who refused a call.
+        claude_args += ["--output-format", "stream-json", "--verbose", "--include-hook-events"]
+    else:
+        claude_args += ["--output-format", "json"]
     if model:
         claude_args += ["--model", model]
     if budget_left is not None:
@@ -817,7 +910,13 @@ def run_case(case, run_number, args, variant, budget_left, run_dir):
     code, stdout, stderr, timed_out = run_claude(claude_args, repo, env,
                                                  case.get("timeout_s", DEFAULT_TIMEOUT_S))
     wall = time.time() - started
-    result = parse_result(stdout)
+    messages = parse_stream(stdout) if args.permission_mode == "auto" else []
+    if args.permission_mode == "auto":
+        result = next((m for m in reversed(messages) if m.get("type") == "result"), None)
+    else:
+        result = parse_result(stdout)
+    # Claude Code starts in Manual mode, with no error, when auto mode is not available.
+    started_in = next((m.get("permissionMode") for m in messages if m.get("subtype") == "init"), None)
     error = None
     if timed_out:
         error = f"timeout after {case.get('timeout_s', DEFAULT_TIMEOUT_S)}s"
@@ -825,6 +924,8 @@ def run_case(case, run_number, args, variant, budget_left, run_dir):
         error = f"claude exit {code}, output is not a result object: {(stdout or stderr or '').strip()[:300]}"
     elif result.get("is_error") or result.get("subtype") != "success":
         error = f"claude result {result.get('subtype')}: {str(result.get('result'))[:300]}"
+    elif args.permission_mode == "auto" and started_in != "auto":
+        error = f"claude started in permission mode {started_in!r}, not 'auto'"
 
     os.makedirs(run_dir, exist_ok=True)
     with open(os.path.join(run_dir, "claude-stdout.json"), "w") as handle:
@@ -835,9 +936,14 @@ def run_case(case, run_number, args, variant, budget_left, run_dir):
         if os.path.exists(os.path.join(sandbox, name)):
             shutil.copyfile(os.path.join(sandbox, name), os.path.join(run_dir, name))
 
+    spawns = read_jsonl(os.path.join(sandbox, "spawn-log.jsonl"))
+    # The real path comes first: on macOS it holds the other one.
+    places = [(path, name) for directory, name in ((repo, "<repo>"), (plugin, "<plugin>"), (sandbox, "<sandbox>"))
+              for path in (os.path.realpath(directory), directory)]
+    refused = None if result is None else refused_calls(result, messages, spawns, places)
     result = result or {}
     ctx = {"sandbox": sandbox, "repo": repo, "gh_log": read_jsonl(os.path.join(sandbox, "gh-log.jsonl")),
-           "spawns": read_jsonl(os.path.join(sandbox, "spawn-log.jsonl")),
+           "spawns": spawns,
            "final": result.get("result") or "", "judge_env": sandbox_env(sandbox), "case": case, **state}
     graders, judge_cost = [], 0.0
     for grader in case["graders"]:
@@ -867,6 +973,7 @@ def run_case(case, run_number, args, variant, budget_left, run_dir):
     judged = [g for g in graders if g["type"] == "llm"]
     record = {
         "case": case["name"], "run": run_number, "variant": variant, "effort": args.effort,
+        "permission_mode": args.permission_mode, "refused_calls": refused,
         "ok": error is None and all(g["passed"] for g in graders if g["type"] != "llm" or g.get("required")),
         "score": sum(g["passed"] for g in graders) / len(graders),
         "graders": graders,
@@ -907,6 +1014,8 @@ def summary_line(record):
     if record["defects"]:
         line += (f"  defects fixed {record['defects']['fixed']}/{record['defects']['total']}"
                  f"  child agents {record['child_agents']}")
+    if record["refused_calls"]:
+        line += f"  refused {len(record['refused_calls'])}"
     if record["error"]:
         line += f"  error: {record['error']}"
     failed = [f"    {g['type']}{' (required)' if g.get('required') else ''}: {g['detail']}"
@@ -933,6 +1042,8 @@ def main(argv=None):
     parser.add_argument("--main-model", help="the model of the run; overrides the case's own model")
     parser.add_argument("--effort", choices=EFFORTS, default=DEFAULT_EFFORT,
                         help=f"the effort level of each run (default {DEFAULT_EFFORT}, the effort of the 0.20.0 baselines)")
+    parser.add_argument("--permission-mode", choices=PERMISSION_MODES, default=PERMISSION_MODES[0],
+                        help=f"the permission mode of each run (default {PERMISSION_MODES[0]})")
     parser.add_argument("--keep", action="store_true", help="keep each sandbox for inspection")
     parser.add_argument("--evals-dir", default=os.path.join(ROOT, "evals"), help=argparse.SUPPRESS)
     args = parser.parse_args(argv)
@@ -955,7 +1066,7 @@ def main(argv=None):
     os.makedirs(out, exist_ok=True)
     variant = variant_of(args.plugin_dir)
     results = {"suite": args.suite, "variant": variant, "effort": args.effort,
-               "started": stamp, "finished": None,
+               "permission_mode": args.permission_mode, "started": stamp, "finished": None,
                "max_cost_usd": args.max_cost_usd, "total_cost_usd": 0.0, "partial": False,
                "records": []}
     plan = [(case, k) for case in cases for k in range(1, (args.runs or case.get("runs", 1)) + 1)]
