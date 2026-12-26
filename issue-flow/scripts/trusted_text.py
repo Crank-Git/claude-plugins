@@ -94,24 +94,24 @@ def parse_remote(url):
 
 
 def ssh_host(host, run):
-    """Return the GitHub host of an SSH host, or None when it is not certain.
+    """Return a set with the GitHub host of an SSH host, or with None and its names when it is not certain.
 
     The host can be an alias. `gh` also asks `ssh -G` for the real name.
     """
     if host == "github.com":
-        return host
+        return {host}
     code, out, _ = run(["ssh", "-G", host])
     real = re.search(r"^hostname (\S+)", out, re.MULTILINE)
     if code != 0 or not real:
-        return None
+        return {None, host}
     real = host_name(real[1])
     if real in (host, "github.com"):
-        return real
+        return {real}
     # The real name can be an address for SSH only. Use the name that has a login.
     for name in (real, host):
         if run(["gh", "auth", "status", "--hostname", name])[0] == 0:
-            return name
-    return None
+            return {name}
+    return {None, host, real}
 
 
 def github_host(repo=None, run=run_command):
@@ -123,8 +123,9 @@ def github_host(repo=None, run=run_command):
     repository, and when its remotes have different hosts. Without `repo`, `gh` selects
     the repository.
 
-    `hosts` has each host that can answer. It is empty when each host can. A None in it is
-    an SSH host that is not certain.
+    `hosts` has each host that can answer. It is empty when no host is certain: then each
+    host can. The names of an SSH host that is not certain are in it, because `gh auth status`
+    also fails for a login that it cannot check at this time.
     """
     if os.environ.get("GH_HOST"):
         return None, set()
@@ -132,13 +133,19 @@ def github_host(repo=None, run=run_command):
     remotes = [parse_remote(line.split("\t")[-1].split(" ")[0])
                for line in run(["git", "remote", "-v"])[1].splitlines()]
     found = {(host, is_ssh) for host, path, is_ssh in filter(None, remotes) if name in ("", path)}
-    hosts = {ssh_host(host, run) if is_ssh else host for host, is_ssh in found}
-    if len(hosts) > 1 and not name:  # Only `gh` knows which of the repositories it selects.
+    groups = [ssh_host(host, run) if is_ssh else {host} for host, is_ssh in found]
+    hosts = set().union(*groups)
+    certain = set().union(*(group for group in groups if None not in group))
+    if not certain:
+        return None, set()
+    if len(certain) == 1 and None not in hosts:
+        return min(certain), certain
+    if not name:  # Only `gh` knows which of the repositories it selects.
         selected = parse_remote(run(["gh", "repo", "view", "--json", "url", "--jq", ".url"])[1].strip())
         if not selected:
             raise ReadError("the Git remotes have more than one host, and gh selects no repository; pass --repo.")
-        hosts = {selected[0]}
-    return min(hosts) if len(hosts) == 1 else None, hosts
+        return selected[0], {selected[0]}
+    return None, hosts - {None}
 
 
 def clean(text):
@@ -402,9 +409,8 @@ class Reader:
         if not isinstance(item, dict) or "body" not in item:
             raise ReadError(f"issue {number}: {item}")
         url, author = item.get("html_url", ""), login_of(item)
-        # An SSH host that is not certain can be the host of any answer, so it refuses none.
         answered = host_name(urlsplit(url).hostname or "")
-        if self.hosts and None not in self.hosts and answered not in self.hosts:
+        if self.hosts and answered not in self.hosts:
             raise ReadError(f"the repository is on {' or '.join(sorted(self.hosts))}, and the answer is from "
                             f"{answered or 'an unknown host'}. To select the server, set GH_HOST.")
         is_pr = bool(item.get("pull_request") or re.search(r"/pulls?/\d+$", url))
@@ -456,8 +462,8 @@ def main(argv=None):
     except ReadError as error:
         hint = " The forge is github; for a Gitea repository, pass --forge gitea." if args.forge == "github" else ""
         if len(hosts) > 1:
-            names = ", ".join(sorted(name or "an SSH host that is not certain" for name in hosts))
-            hint = f" Git remotes on different hosts name this repository: {names}. Pass --host <host>, or set GH_HOST."
+            hint = (f" Git remotes on different hosts name this repository: {', '.join(sorted(hosts))}. "
+                    "Pass --host <host>, or set GH_HOST.")
         elif host not in (None, "github.com", args.host):
             hint += f" The host from the Git remotes is {host}; to use a different one, pass --host."
         print(f"trusted_text: {error}{hint}", file=sys.stderr)

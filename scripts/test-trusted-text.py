@@ -587,9 +587,18 @@ class GithubHost(unittest.TestCase):
         self.host("https://ghe.example/acme/widgets", env={"GH_HOST": "other.example"})
         self.assertEqual(self.hosts, set())
 
-    def test_an_ssh_host_that_is_not_certain_is_in_the_hosts_as_none(self):
-        self.host("https://ghe.example/acme/widgets", "git@work:acme/widgets", ssh={"work": "10.0.0.5"})
-        self.assertEqual(self.hosts, {"ghe.example", None})
+    def test_the_names_of_an_ssh_host_that_is_not_certain_can_answer_beside_a_certain_host(self):
+        # `gh auth status` also fails for a login that it cannot check at this time.
+        self.assertIsNone(self.host("https://ghe.example/acme/widgets", "git@work:acme/widgets", ssh={"work": "10.0.0.5"}))
+        self.assertEqual(self.hosts, {"ghe.example", "work", "10.0.0.5"})
+        # A failed `ssh -G` leaves the name of the remote only.
+        self.assertIsNone(self.host("https://ghe.example/acme/widgets", "git@work:acme/widgets"))
+        self.assertEqual(self.hosts, {"ghe.example", "work"})
+
+    def test_each_host_can_answer_when_no_host_is_certain(self):
+        for ssh in ({"work": "10.0.0.5", "nas": "10.0.0.6"}, None):
+            self.assertIsNone(self.host("git@work:acme/widgets", "git@nas:acme/widgets", ssh=ssh))
+            self.assertEqual(self.hosts, set())
 
     def test_gh_repo_names_the_repository_when_there_is_no_repo_option(self):
         remotes = ("https://github.com/me/widgets", "https://ghe.example/acme/widgets")
@@ -769,11 +778,21 @@ print("hostname " + json.loads(os.environ["ALIASES"]).get(sys.argv[-1], sys.argv
         code, _, err = self.command(*args, remotes=["git@github.com-work:acme/widgets"],
                                     ssh={"github.com-work": "github.com"})
         self.assertEqual((code, self.calls), (0, self.BEFORE), err)
-        # The real name is an address, and `gh` has no login for it: an answer is not refused.
-        for remotes in (["git@work:acme/widgets"], ["git@work:acme/widgets", "https://ghe.example/acme/widgets"]):
-            code, _, err = self.command(*args, remotes=remotes, ssh={"work": "10.0.0.5"})
-            self.assertEqual(code, 0, err)
-            self.assertEqual([call for call in self.calls if call[0] == "api"], self.BEFORE)
+        # The real name is an address, and `gh` has no login for it: no host is certain.
+        code, _, err = self.command(*args, remotes=["git@work:acme/widgets"], ssh={"work": "10.0.0.5"})
+        self.assertEqual(code, 0, err)
+        self.assertEqual([call for call in self.calls if call[0] == "api"], self.BEFORE)
+
+    def test_an_ssh_host_that_is_not_certain_does_not_turn_the_check_off(self):
+        remotes = ["https://ghe.example/acme/widgets", "git@mirror:acme/widgets"]
+        for real, answer, code in (("10.0.0.5", "github.com", 1), ("10.0.0.5", "ghe.example", 0),
+                                   ("ghe2.example", "ghe2.example", 0), ("ghe2.example", "github.com", 1)):
+            done = self.command("--repo", "acme/widgets", remotes=remotes, ssh={"mirror": real}, item=self.on(answer))
+            self.assertEqual(done[0], code, (real, answer, done[2]))
+            if code:
+                self.assertEqual((done[1], len([call for call in self.calls if call[0] == "api"])), ("", 1))
+                for part in ("ghe.example", "mirror", "--host <host>", "GH_HOST"):
+                    self.assertIn(part, done[2])
 
     def test_the_host_option_wins(self):
         remotes = ["https://ghe.example/acme/widgets"]
