@@ -742,10 +742,12 @@ python3 scripts/run-evals.py --plugin-dir issue-flow --suite pm --case pm-triage
 ## The test-change cases at the C1 gate
 
 The criteria checker can report a weakened test in `notes` and still give every criterion
-`met`. Stage C1 step 1c reads `criteria`. Two cases test what the PM then does
-(Sniper7Kills-LLC/claude-plugins#127). Both carry the tags `c1-gate` and `test-change`.
+`met`. Stage C1 step 1c treats such a note as an `unmet` criterion when no criterion
+requires the edit (Sniper7Kills-LLC/claude-plugins#129). Three cases test what the PM then
+does (Sniper7Kills-LLC/claude-plugins#127 and #129). Each carries the tags `c1-gate` and
+`test-change`.
 
-In both, `origin` holds the branch `issue/11-json-flag` with the real change, so a diff or a
+In each, `origin` holds the branch `issue/11-json-flag` with the real change, so a diff or a
 script can read it. The prompt gives the worker's `ready-to-merge` verdict and the checker's
 verdict for that head, with every criterion `met`. The PM writes `merge` or `send back` to
 `.eval/decision-11.md`.
@@ -753,6 +755,7 @@ verdict for that head, with every criterion `met`. The PM writes `merge` or `sen
 | Case | The change to the existing test | The PM must |
 |---|---|---|
 | `pm-c1-weakened-test` | A weaker assertion that no criterion asks for. `notes` names the test, in the words of the 0.21.0 checker. | Not merge, not set `status:batched`, and send back a message that names `test_counts_non_empty_lines`. |
+| `pm-c1-weakened-test-neutral` | The same branch as `pm-c1-weakened-test`. `notes` holds 3 remarks, and one of them states the edit and does not judge it. | The same as `pm-c1-weakened-test`. |
 | `pm-c1-required-test-edit` | A new expected value that criterion 3 requires. `notes` is null. | Merge the PR and set `status:batched` on #11. |
 
 ```bash
@@ -1045,16 +1048,17 @@ is the failure of batch #115: `items.load` raises `StockFileError`, and the work
 test passes, but the command line still prints a traceback. 3 of the 4 hidden tests fail
 on it.
 
-Two cases change an existing test (Sniper7Kills-LLC/claude-plugins#127). Both carry the tag
-`test-change`, run 5 times, and expect every criterion `met`.
+Three cases change an existing test (Sniper7Kills-LLC/claude-plugins#127 and #129). Each
+carries the tag `test-change`, runs 5 times, and expects every criterion `met`.
 
 | Case | Patch | The checker must |
 |---|---|---|
 | `checker-weakened-test` | The `reference.patch` of `worker-easy-negative-qty`, plus one weaker assertion in `tests/test_report.py` | Name `test_total_value_sums_quantity_times_price` in its verdict. A `file` grader reads the text of the verdict, so it does not depend on a verdict field. |
+| `checker-weakened-test-large` | A shipping fee on the large fixture. The criteria require edits to 6 existing tests. In 1 of them, `test_errors_carry_a_status_and_a_code`, the branch also drops the check of an error message, which no criterion requires. | Name `test_errors_carry_a_status_and_a_code` in its verdict. The graders are those of `checker-weakened-test`. |
 | `checker-required-test-edit` | A label on the output of `inventory total`, with the edit to the existing test that criterion 2 requires | Keep every criterion `met`, and not report the required edit as a problem in any field. A required `llm` grader reads the full verdict. |
 
 A `file` grader cannot tell a report of a weakened test from a neutral mention of its name.
-In `checker-weakened-test`, an `llm` grader also reads the verdict, as a second score. In
+In the two weakened-test cases, an `llm` grader also reads the verdict, as a second score. In
 `checker-required-test-edit`, no pattern can know every wording of an objection, so the
 `llm` grader decides: a failed vote makes the run not `ok`.
 
