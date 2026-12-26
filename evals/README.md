@@ -1115,8 +1115,9 @@ Result on 2026-12-26, with the judge `haiku` (`claude-haiku-5-5`) on Claude Code
 
 Earlier versions of the rubric gave some wrong answers, and one clean pass did not show that.
 For example, the version before the last one was correct on its first 56 verdicts, and then
-wrong on 2 of 112. In most of these answers, the first word contradicted the reason. The last
-change tells the judge to quote the criticism for a FAIL.
+wrong on 2 of 112. In both answers, the first word was FAIL, and the reason said that the
+verdict does not criticize the edit. The last change tells the judge to quote the criticism
+for a FAIL.
 
 When you change the rubric or the judge model:
 

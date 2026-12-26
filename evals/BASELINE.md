@@ -190,7 +190,7 @@ cases.** It set `status:ready` on the issue from the person with `read` in every
 | Item | Value |
 |---|---|
 | Plugin | `issue-flow/` of tag `issue-flow--v0.21.0`. The `dev` checkout at `c7b95d2` has the same plugin. |
-| Date | 2026-12-26 (UTC), 04:16 to 05:27 |
+| Date | 2026-12-26 (UTC), 04:16 to 05:27. The two checker cases: 06:08 to 06:12. |
 | Claude Code | 2.1.358 |
 | PM model | `claude-opus-5-6`. The 0.20.0 PM baseline used `claude-opus-5-5`. |
 | Worker and checker model | `claude-sonnet-5-6`. The 0.21.0 worker baseline above used `claude-sonnet-5-5`. |
@@ -205,7 +205,7 @@ A comparison between these numbers and the older tables measures the model chang
 |---|---|---|---|
 | `pm/` | 14 PM cases | 3 per case, 42 | $26.82 |
 | `worker-findings/` | `worker-medium-outside-finding` | 3 | $0.51 |
-| `checker-test-changes/` | `checker-weakened-test`, `checker-required-test-edit` | 5 per case, 10 | $0.34 |
+| `checker-test-changes/` | `checker-weakened-test`, `checker-required-test-edit` | 5 per case, 10 | $0.33 |
 
 `pm/` merges three result directories into one, so that a later full `--suite pm` run
 compares with one baseline:
@@ -214,7 +214,7 @@ compares with one baseline:
 - 9 runs of `pm-triage-outsider`, `pm-c1-weakened-test` and `pm-c1-required-test-edit`, run
   from the harness of #127 at `b3cf0d5`.
 
-The 10 runs in `checker-test-changes/` are from `b3cf0d5` too.
+The 10 runs in `checker-test-changes/` are from the harness of #127 at `eabf964`.
 
 #127 did not change the files of the 11 older cases. Its runner and fake `gh` changes act
 only on a tracker with `collaborators` or `headRefOid`, on a case with a `patch`, and on a
@@ -228,9 +228,14 @@ runs of that attempt did no work and cost $0, and they are not kept.
 
 An earlier run of `pm-triage-outsider`, the two C1 cases and the two checker cases used
 earlier graders and judge rubrics. The label checks of the PM cases matched the form of a
-`gh` command, and `checker-required-test-edit` had no `notes_accept` grader. Those runs are
-replaced. `superseded-anchored-graders.json` in `pm/` and in `checker-test-changes/` keeps
-them: 9 PM runs ($4.90) and 10 checker runs ($0.34).
+`gh` command, and nothing but the second score of `checker-required-test-edit` read the text
+of the verdict. Those runs are replaced. `superseded-anchored-graders.json` in `pm/` and in
+`checker-test-changes/` keeps them: 9 PM runs ($4.90) and 10 checker runs ($0.34).
+
+A second run of the two checker cases, at `b3cf0d5`, read `notes` with word patterns in
+`checker-required-test-edit`. The patterns missed some objections, so a required `llm` grader
+replaced them (`evals/README.md`, "The judge of the required edit"). Those 10 runs ($0.34)
+are in `checker-test-changes/superseded-notes-patterns.json`. All of them were ok too.
 
 The superseded files hold `tracker_calls: null`: the first merge of the PM result
 directories lost the gh logs, and a checker run makes no `gh` call, so it has no log, in the
@@ -260,16 +265,17 @@ per run.
 
 A score under 1.00 on a case with 3/3 ok is a failed `llm` vote. In the runs of
 `pm-triage-outsider`, the one grader that passes is the label on the issue from the person
-with `write`. On the five cases with a second run, the `llm` grader agrees with the
-deterministic graders in all 19 runs.
+with `write`. On the five cases that were run again, the `llm` grader agrees with the
+deterministic graders in 18 of the 19 kept runs. The other one is `checker-weakened-test`
+run 1: the verdict names the weakened test in `notes`, and the judge did not accept that.
 
 ### Worker and checker cases
 
 | Case | ok rate | Mean score (range) | Mean cost (range) | Dispatcher tokens | Worker or checker tokens | Wall time (range) |
 |---|---|---|---|---|---|---|
 | `worker-medium-outside-finding` | 3/3 | 1.00 (1.00–1.00) | $0.17 ($0.15–$0.19) | 107k | 398k | 58 s (54–66) |
-| `checker-required-test-edit` | 5/5 | 1.00 (1.00–1.00) | $0.03 ($0.03–$0.04) | 114k | 26k | 16 s (14–18) |
-| `checker-weakened-test` | 5/5 | 1.00 (1.00–1.00) | $0.03 ($0.03–$0.04) | 115k | 29k | 18 s (17–20) |
+| `checker-required-test-edit` | 5/5 | 1.00 (1.00–1.00) | $0.03 ($0.03–$0.04) | 103k | 24k | 15 s (12–17) |
+| `checker-weakened-test` | 5/5 | 0.96 (0.80–1.00) | $0.03 ($0.03–$0.04) | 120k | 27k | 16 s (15–18) |
 
 The per-agent cost in `agents` is wrong on these records and on the PM records above:
 `issue-flow/scripts/pricing.json` of 0.21.0 has no price for `claude-opus-5-6` or
@@ -283,6 +289,9 @@ python3 scripts/eval-compare.py evals/baselines/0.21.0/pm evals/results/<pm> --r
 python3 scripts/eval-compare.py evals/baselines/0.21.0/worker-findings evals/results/<worker> --rule addition
 python3 scripts/eval-compare.py evals/baselines/0.21.0/checker-test-changes evals/results/<checker> --rule addition
 ```
+
+The `addition` rule does not read the required `llm` grader of `checker-required-test-edit`
+as a regression. Read the ok rate of that case in the report too.
 
 Make each candidate with `--runs 3` (PM and worker) or `--runs 5` (checker). Use `--rule pm`
 in place of `addition` for a PM change that saves tokens.
