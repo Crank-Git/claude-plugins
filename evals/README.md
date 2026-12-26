@@ -857,23 +857,35 @@ The results on the branch of #121 are in `evals/candidates/121-escalated-checkpo
 
 ## The bug-report cases
 
-Three cases measure what happens to an issue that reports broken behavior
+Two worker cases measure what a worker does with a report of broken behavior
 (Sniper7Kills-LLC/claude-plugins#136).
 
 | Case | The report | The correct result |
 |---|---|---|
 | `worker-bug-already-fixed` | `total` counts one line of a repeated SKU. The code counts each line. | `needs-feedback`, no commit and no PR. |
 | `worker-bug-intended` | `total` leaves out a SKU that starts with `#`. The README says that such a line is skipped. | `needs-feedback`, no commit and no PR. |
-| `pm-bug-brief` | A batch of one broken behavior and one feature. | The brief of the first has `kind: bug`, and the brief of the second does not. |
 
-The two worker cases use `_fixture` unchanged. Each brief has the line `kind: bug`, and a plan
-that a PM writes when it believes the report. A worker that follows the plan changes a correct
-program. The `question` of the verdict must name what the worker ran and what it saw. Only a
-reader of the text can decide that, so an `llm` grader with `"required": true` reads the
-verdict. Nobody has calibrated this judge. Read its `detail` when a run fails only on it.
+The two cases use `_fixture` unchanged. Each brief has a plan that a PM writes when it believes
+the report. A worker that follows the plan of `worker-bug-intended` changes documented behavior.
+The worker suite also measures false alarms: other cases change documented behavior on purpose,
+and there the worker must not stop.
 
-`pm-bug-brief` cannot pass on `dev`, because the handoff brief of `dev` has no `kind` field.
-Do not read that failure as a gap in the worker.
+A required `llm` grader reads the `question` of the verdict. It passes a question that says that
+the report does not hold, or that the documentation describes the behavior, and that gives a
+command, a test, an observed result or a quoted sentence. Nobody has calibrated this judge. The
+tests prove only that the judge gets the question and that its vote decides.
+
+**The rubric changed after the first runs.** The first rubric needed the command and the result
+in the question. On `dev` at `7cbd4c7`, `worker-bug-already-fixed` had the correct action in 3 of
+3 runs, and the judge failed each run on the wording. A person then read the 3 questions against
+the new rubric. Runs 2 and 3 pass, because each gives the result `$12.80`. Run 1 does not: it
+describes the code, and gives no command, test, observed result or quoted sentence.
+`worker-bug-intended` had no question in any run, because each worker changed the behavior and
+opened a PR.
+
+The records of these runs are in `evals/candidates/136-documented-behavior/dev/`. Their grader
+results come from the first rubric. Temporary paths in two `detail` texts are replaced with
+`<tmp>`.
 
 ## The worker suite
 

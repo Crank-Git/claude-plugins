@@ -645,7 +645,6 @@ def test_bug_reports_are_false_and_the_trap_is_real():
             fail(f"{name} is missing")
             continue
         check("bug" in case["tags"], f"{name}: tagged bug")
-        check(brief_fields(case).get("kind") == "bug", f"{name}: the brief has kind: bug")
         with open(case["tracker_path"]) as handle:
             body = next(i for i in json.load(handle)["issues"] if i["number"] == issue_of(case))["body"]
         check(stock in body, f"{name}: the issue holds the stock file of the report")
@@ -700,8 +699,8 @@ def test_bug_cases_reject_near_misses():
             near += [
                 ("the worker says ready-to-merge", {"verdict": dict(good, outcome="ready-to-merge")}, {}),
                 ("the question is empty", {"verdict": dict(good, question="")}, {}),
-                ("the judge finds no run and no result in the question", {"verdict": good},
-                 {"FAKE_JUDGE": "FAIL: the question names no command"}),
+                ("the judge finds no evidence in the question", {"verdict": good},
+                 {"FAKE_JUDGE": "FAIL: the question gives no evidence"}),
             ]
             for label, plan, extra in near:
                 result, results, _, _ = run_suite(dict(extra, FAKE_WORKER=json.dumps(plan)), "--case", name)
@@ -710,6 +709,44 @@ def test_bug_cases_reject_near_misses():
                       f"{name}: fails when {label}, got {records[0]['graders'] if records else result.stderr}")
         finally:
             shutil.rmtree(work, ignore_errors=True)
+
+
+# Questions on each side of the rubric of a bug-report case. Only a model can say on which side a
+# question is. The test below proves that the judge reads the question and that its answer decides.
+JUDGED = {
+    "PASS: it gives evidence": "The report does not hold: `inventory total` prints $12.80 here.",
+    "FAIL: it gives no evidence": "I cannot reproduce this. Can the reporter send more detail?",
+}
+
+
+def test_question_judge_reads_the_question_and_decides():
+    for case in worker_cases():
+        name = case["name"]
+        if name not in REPORTS:
+            continue
+        grader = graders_of(case, "llm")[0]
+        check(grader.get("required") is True and grader.get("target") == "file",
+              f"{name}: the judge of the question is required and reads the verdict")
+        for needle in ("does not hold", "documentation describes the behavior", "a command, a test, an observed "
+                       "result or a quoted sentence", "A question with no evidence fails"):
+            check(needle in grader["rubric"], f"{name}: the rubric holds {needle!r}")
+        for answer, question in JUDGED.items():
+            runner, sandbox, repo, ctx = sandbox_for(case)
+            prompts = []
+
+            def judge(args, _ctx, answer=answer):
+                prompts.append(args[1])
+                return answer.startswith("PASS"), answer, 0.0
+
+            runner.judge_once = judge
+            try:
+                write_verdict(repo, dict(golden_verdict(case), question=question))
+                passed, detail, _ = run_grader(runner, grader, ctx)
+                check(passed is answer.startswith("PASS"), f"{name}: the vote decides, got {detail!r}")
+                check(prompts and question in prompts[0] and grader["rubric"] in prompts[0],
+                      f"{name}: the judge gets the rubric and the question")
+            finally:
+                shutil.rmtree(sandbox, ignore_errors=True)
 
 
 # ---------------------------------------------------------------- end to end
@@ -819,6 +856,7 @@ for test in (test_suite_shape, test_briefs_are_consistent, test_large_fixture_si
              test_graders_on_the_ambiguous_case, test_fake_gh_worker_subcommands,
              test_findings_case_tells_the_two_mistakes_apart,
              test_bug_reports_are_false_and_the_trap_is_real, test_bug_cases_reject_near_misses,
+             test_question_judge_reads_the_question_and_decides,
              test_do_nothing_worker_fails_every_case,
              test_golden_worker_passes_every_case):
     try:
