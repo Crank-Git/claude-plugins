@@ -558,7 +558,11 @@ The run asks nothing and parks each question on the tracker. It never merges int
 live: you find open pull requests that wait for your review. The plugin installs no scheduled
 job.
 
-The full command, the examples for `launchd` and `cron`, and the limits of the merge guard
+A merge guard reads the usual forms of a merge call. It stops a merge that the PM makes by
+habit or by a wrong reading of `prAuthority`. It does not protect against a command that hides
+a merge, for example `gh pr mer''ge 5` or `echo 'gh pr merge 5' | sh`.
+
+The full command, the examples for `launchd` and `cron`, and the limits of the guard
 are in [session-config.md](skills/issue-flow/references/session-config.md#unattended-runs).
 Set a branch protection rule on the forge that requires a review.
 

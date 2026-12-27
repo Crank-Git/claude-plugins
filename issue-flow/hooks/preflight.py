@@ -190,8 +190,11 @@ def unattended_line(config):
         why = "`.issue-flow.json` has no readable `unattended` profile"
     elif profile.get("approved") is not True:
         why = "the `unattended` profile is not approved"
-    elif not profile.get("approvedBy") or not isinstance(profile.get("runLength"), dict):
-        why = "the `unattended` profile has no `approvedBy` or no `runLength`"
+    elif not profile.get("approvedBy") or not (
+        isinstance(profile.get("runLength"), dict)
+        and profile["runLength"].get("mode") in ("batches", "issues", "backlog", "open")
+    ):
+        why = "the `unattended` profile has no `approvedBy` or no `runLength` with a known `mode`"
     else:
         return "- unattended: the profile is approved by {}; run length {}".format(
             json.dumps(profile["approvedBy"]), json.dumps(profile["runLength"])

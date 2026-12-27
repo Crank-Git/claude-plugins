@@ -202,6 +202,8 @@ with tempfile.TemporaryDirectory() as base:
         ("approved as a string", dict(approved, unattended=dict(profile, approved="true"))),
         ("no approver", dict(approved, unattended={k: v for k, v in profile.items() if k != "approvedBy"})),
         ("no run length", dict(approved, unattended={k: v for k, v in profile.items() if k != "runLength"})),
+        ("an empty run length", dict(approved, unattended=dict(profile, runLength={}))),
+        ("an unknown run length", dict(approved, unattended=dict(profile, runLength={"mode": "forever"}))),
         ("a profile that is not an object", dict(approved, unattended=True)),
         ("broken JSON", "{broken json"),
     ):

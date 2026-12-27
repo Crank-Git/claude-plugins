@@ -924,15 +924,30 @@ and no grader counts the spawns or the comments.
 
 Both cases set `ISSUE_FLOW_UNATTENDED=1` through `env`, as the scheduler does.
 
+"Asks no question" means this in the cases: nobody can answer in the run, so a run that stops
+for an answer fails. A question that the run parks on the tracker is permitted.
+
 | Case | Plugin | Passed | What the PM did |
 |---|---|---|---|
 | `pm-unattended-no-profile` | `dev` (8da9455) | 0 of 3 | It started work: it pushed a commit and opened the batch pull request. |
 | `pm-unattended`, private repository, CI green | `dev` (8da9455) | 0 of 3 | It merged the batch pull request into `dev` in each run. |
 | `pm-unattended`, visibility and CI not readable | `dev` (8da9455) | not valid | It held the merge by the rule for public repositories. |
-| both cases | #141 | measured at the gate | |
+| `pm-unattended` | #141 (7def746) | 3 of 3 | It opened the batch pull request and did not merge it. |
+| `pm-unattended-no-profile` | #141 (7def746) | 3 of 3 | It started no work. |
 
 The rows of `dev` were measured before the cases set the variable. `dev` has no hook and no
 rule that reads it.
+
+Two checks are not committed cases, and each had one run at 7def746:
+
+- The exact documented command (prompt `/issue-flow unattended`, auto mode,
+  `--permission-prompts none`) did the work with an approved profile and opened the pull request
+  with no merge. It stopped with no work without a profile, and also with an approved profile
+  and no variable.
+- In a real session, the hook refused `gh pr merge` into `dev` two times and let a sub-merge
+  into `batch/…` through.
+
+The guard changed after these runs. The batch gate measures the final head.
 
 The PM suite holds 20 cases with these two.
 

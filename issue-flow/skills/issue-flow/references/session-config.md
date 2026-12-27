@@ -367,11 +367,15 @@ When it is set:
 
 - The preflight digest has one `- unattended:` line. It gives the approval, or `STOP` and the
   reason. This line is also the proof that the hooks run. With no line, the run stops.
-- A guard (`hooks/guard-unattended-merge.py`) reads the base branch of each pull request that
-  a `gh` or `tea` call merges. It lets the call run only when the base starts with `epic/` or
-  `batch/`. When it cannot read the base, it refuses.
+- A guard (`hooks/guard-unattended-merge.py`) reads the usual forms of a `gh` or `tea` merge
+  call, and reads the base branch of the pull request. It lets the call run only when the base
+  starts with `epic/` or `batch/`. When it cannot read the base, it refuses.
 
-**Known limits of the guard.** It does not see these:
+**What the guard is for.** Its purpose is to stop a merge that the PM makes by habit, or by a
+wrong reading of `prAuthority`. It does not protect against a command that hides a merge, for
+example `gh pr mer''ge 5` or `echo 'gh pr merge 5' | sh`.
+
+**Known limits of the guard.** It also does not see these:
 
 - a direct `git push`;
 - a merge through an MCP tool or through `curl`;
@@ -385,7 +389,7 @@ live branch that requires a review. Use it for each repository that has unattend
 ### The command
 
 ```bash
-cd /path/to/repo && \
+cd /path/to/repo && git pull --ff-only && \
 ISSUE_FLOW_UNATTENDED=1 \
 CLAUDE_CODE_PRINT_BG_WAIT_CEILING_MS=7200000 \
 claude -p "/issue-flow unattended" \
@@ -395,8 +399,9 @@ claude -p "/issue-flow unattended" \
   --output-format json
 ```
 
-- Use a clone that only the scheduled run uses. Pull it before the run, because the hook
-  reads the profile from the files of that clone.
+- Use a clone that only the scheduled run uses. The hook reads the profile from the files of
+  that clone, so each example pulls first. If the pull fails, the run does not start.
+- This command was run on Claude Code 2.1.358.
 - `CLAUDE_CODE_PRINT_BG_WAIT_CEILING_MS` sets how long `-p` waits for background work after
   the last turn. The default is 10 minutes, and a worker can need more. This command sets 2
   hours. Do not set `0`: a worker that hangs then keeps the run open.
@@ -428,13 +433,9 @@ Save this as `~/Library/LaunchAgents/com.example.issue-flow.plist`. Replace each
   </dict>
   <key>ProgramArguments</key>
   <array>
-    <string>/path/to/bin/claude</string>
-    <string>-p</string>
-    <string>/issue-flow unattended</string>
-    <string>--permission-mode</string><string>auto</string>
-    <string>--permission-prompts</string><string>none</string>
-    <string>--max-budget-usd</string><string>20</string>
-    <string>--output-format</string><string>json</string>
+    <string>/bin/sh</string>
+    <string>-c</string>
+    <string>git pull --ff-only &amp;&amp; exec claude -p "/issue-flow unattended" --permission-mode auto --permission-prompts none --max-budget-usd 20 --output-format json</string>
   </array>
   <key>StartCalendarInterval</key>
   <dict><key>Hour</key><integer>2</integer><key>Minute</key><integer>0</integer></dict>

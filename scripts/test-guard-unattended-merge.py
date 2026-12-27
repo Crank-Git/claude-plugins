@@ -60,6 +60,12 @@ ALLOWED = [
     "gh pr merge 5\\\n  --squash",
     "bash -c 'gh pr merge 5 --squash'",
     "gh pr merge 7 --disable-auto",
+    "gh pr merge 7 -h",
+    "gh pr merge 5 -sd",
+    "time -p gh pr merge 5",
+    "builtin command gh pr merge 6",
+    "gh api -iX PUT repos/o/r/pulls/5/merge",
+    "gh api /graphql -f query='query { viewer { login } }'",
     "gh pr merge --help",
     "gh api -X PUT repos/o/r/pulls/5/merge -f merge_method=squash",
     "gh api --method PUT /repos/{owner}/{repo}/pulls/6/merge",
@@ -81,6 +87,20 @@ ALLOWED = [
 
 REFUSED = [
     "gh pr merge 7 --merge",
+    "gh pr merge 7 --help=false",
+    "gh pr merge 7 --disable-auto=false",
+    "gh pr merge 7 --body -h",
+    "time -p gh pr merge 7",
+    "builtin command gh pr merge 7",
+    "export GH_REPO=o/other; gh pr merge 5",
+    "GH_HOST=other.example; gh pr merge 5",
+    "gh pr merge 5 && export GH_REPO=o/other",
+    "gh api -iX PUT repos/o/r/pulls/7/merge",
+    "gh api -iXPUT repos/o/r/pulls/7/merge",
+    "gh api /graphql -f query='mutation{mergePullRequest(input:{pullRequestId:\"x\"}){clientMutationId}}'",
+    "gh api https://api.github.com/graphql -f query='mutation{mergePullRequest(input:{})}'",
+    "gh api graphql -f query='mutation{enqueuePullRequest(input:{})}'",
+    "gh api graphql -fquery='mutation{enqueuePullRequest(input:{})}'",
     "gh pr merge 8",
     "gh pr merge 9",
     "gh pr merge 404",
@@ -178,9 +198,11 @@ class Guard(unittest.TestCase):
     def test_the_lookup_uses_the_repository_of_the_call(self):
         self.decision("gh pr merge 5 -R o/r")
         self.decision("tea pr merge 5 --repo o/r --login me")
+        self.decision("gh pr merge 5 -sR=o/other")
         self.assertEqual(self.calls(), [
             ["gh", "pr", "view", "5", "--json", "baseRefName", "--repo", "o/r"],
-            ["tea", "api", "/repos/{owner}/{repo}/pulls/5", "--repo", "o/r", "--login", "me"]])
+            ["tea", "api", "/repos/{owner}/{repo}/pulls/5", "--repo", "o/r", "--login", "me"],
+            ["gh", "pr", "view", "5", "--json", "baseRefName", "--repo", "o/other"]])
 
     def test_text_about_a_merge_reaches_no_forge(self):
         self.decision("gh pr comment 5 --body 'gh pr merge 7'")
