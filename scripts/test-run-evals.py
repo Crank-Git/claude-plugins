@@ -1052,6 +1052,28 @@ def test_host_session_env_is_dropped():
         shutil.rmtree(root, ignore_errors=True)
 
 
+def test_a_case_sets_variables_of_the_run():
+    runner = load_runner()
+    for env in (["ISSUE_FLOW_UNATTENDED"], {"ISSUE_FLOW_UNATTENDED": 1}):
+        try:
+            runner.validate_case(dict(CASE, env=env), "case.json")
+            fail(f"the runner refuses 'env': {env!r}")
+        except runner.CaseError:
+            pass
+    root = tempfile.mkdtemp(prefix="run-evals-test-")
+    try:
+        build_evals(root)
+        result, _, captures = run_runner(root, {}, "--evals-dir", EVALS, "--tag", "unattended", "--runs", "1")
+        main = [c for c in captures if not c["judge"]]
+        check(len(main) == 2, f"both unattended cases run, got {len(main)}: {result.stderr}")
+        for capture in captures:
+            value = capture["env"].get("ISSUE_FLOW_UNATTENDED")
+            expected = None if capture["judge"] else "1"
+            check(value == expected, f"the run has the variable and the judge does not, got {value!r}")
+    finally:
+        shutil.rmtree(root, ignore_errors=True)
+
+
 def test_effort_is_passed_and_recorded():
     for args, expected in (((), "medium"), (("--effort", "high"), "high")):
         root = tempfile.mkdtemp(prefix="run-evals-test-")

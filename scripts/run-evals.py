@@ -155,6 +155,9 @@ def validate_case(case, path):
     for grader in case["graders"]:
         if grader.get("type") not in GRADERS:
             raise CaseError(f"{path}: unknown grader type {grader.get('type')!r}")
+    env = case.get("env", {})
+    if not (isinstance(env, dict) and all(isinstance(value, str) for value in env.values())):
+        raise CaseError(f"{path}: 'env' must be an object of variable names to strings")
     docs = case.get("docs_paths", [])
     if not (isinstance(docs, list) and all(isinstance(item, str) for item in docs)):
         raise CaseError(f"{path}: 'docs_paths' must be a list of path globs")
@@ -1026,7 +1029,8 @@ def run_case(case, run_number, args, variant, budget_left, run_dir):
     # A run in bypassPermissions mode can write its plugin files; it gets a copy of its own.
     plugin = os.path.join(sandbox, "plugin")
     shutil.copytree(args.plugin_dir, plugin, symlinks=True, ignore=shutil.ignore_patterns(".git"))
-    env = sandbox_env(sandbox)
+    # The sandbox wins, so a case cannot replace the fake `gh` or its token.
+    env = {**case.get("env", {}), **sandbox_env(sandbox)}
     model = args.main_model or case.get("model")
     # A worker brief names the plugin under test as its pluginRoot.
     prompt = case["prompt"].replace("{plugin_dir}", plugin)

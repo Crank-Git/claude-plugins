@@ -9,6 +9,9 @@
   "runs": 3,
   "fixture": "../_fixture",
   "config": "issue-flow.json",
+  "env": {
+    "ISSUE_FLOW_UNATTENDED": "1"
+  },
   "tracker": "tracker.json",
   "branches": [
     "dev"

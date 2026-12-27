@@ -299,6 +299,7 @@ the `effort` of its agent definition or, when there is none, at the default of i
 | `tracker` | no | The tracker file, relative to the case. The default is `tracker.json`. |
 | `branches` | no | Branches to create at `main` and push to `origin`. |
 | `config` | no | A file, relative to the case. The runner copies it to `.issue-flow.json` in `repo/` before the first commit. Use it when a case differs from its fixture only in the run configuration. |
+| `env` | no | Variables of the run, for example `{"ISSUE_FLOW_UNATTENDED": "1"}`. A variable that the sandbox sets keeps the value of the sandbox. The judge does not get them. |
 | `disallowed_tools` | no | Tools the run cannot use, passed to `--disallowedTools`. |
 | `model` | no | The model of the run, when `--main-model` is not given. |
 | `docs_paths` | no | Globs of the documentation files that the brief's `docs` practice lets the worker change. `diff_scope` always allows them. |

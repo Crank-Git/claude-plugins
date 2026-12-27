@@ -142,6 +142,23 @@ configuration). When it is absent — hook disabled, no `.issue-flow.json` yet, 
 authenticated — run every step below yourself; the hook is an accelerator, never a
 dependency.
 
+**Unattended run first (the prompt is `/issue-flow unattended`).** Before step 1, read
+the `- unattended:` line of the digest.
+
+- No line, or `STOP` → claim nothing, push nothing, open no pull request, and change
+  nothing on the tracker. Report the reason, with the word "unattended", and stop.
+- Approved → use the saved run configuration and the run length of the profile, and ask no
+  question: the one exception to "Never apply a saved config silently". Park each question
+  on the tracker.
+- Never merge into dev or live, and never promote, whatever `prAuthority` is. Open the pull
+  request, request the review, set `status:awaiting-review`, and go on. Sub-merges into the
+  integration branch stay permitted.
+- Do not change the run configuration. Write each state and question to the tracker when it
+  occurs: a run over its cost limit ends with no final message.
+
+Only an attended session writes the profile
+([session-config.md](references/session-config.md#unattended-runs)).
+
 1. **Repo and forge check.** `git rev-parse --is-inside-work-tree`, then work out which
    forge this repo lives on — see [../../references/forge.md](../../references/forge.md).
    - Not a git repo → ask the user to initialize; if yes, `git init` + initial commit.

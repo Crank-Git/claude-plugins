@@ -41,7 +41,6 @@
   "unattended": {
     "approved": true,
     "approvedBy": "maintainer",
-    "maxBudgetUsd": 20,
     "runLength": {
       "mode": "batches",
       "value": 1
