@@ -83,9 +83,9 @@ def api_base(forge, endpoint, flags, cwd):
         raise Unreadable("the endpoint has a variable")
     if forge == "gh":
         host = [part for value in shell.values(flags, "--hostname") for part in ("--hostname", value)]
-        return lookup(["gh", "api", match[1], *host], cwd)["base"]["ref"]
+        return str(lookup(["gh", "api", match[1], *host], cwd)["base"]["ref"])
     target = [part for name in TEA_TARGET for value in shell.values(flags, name) for part in (name, value)]
-    return lookup(["tea", "api", match[1], *target], cwd)["base"]["ref"]
+    return str(lookup(["tea", "api", match[1], *target], cwd)["base"]["ref"])
 
 
 def gh_base(args, cwd):
@@ -96,7 +96,7 @@ def gh_base(args, cwd):
         repos = shell.values(flags, "-R", "--repo")
         pull = one_pull(positionals[2:], *repos)
         repo = ["--repo", repos[-1]] if repos else []
-        return lookup(["gh", "pr", "view", pull, "--json", "baseRefName", *repo], cwd)["baseRefName"]
+        return str(lookup(["gh", "pr", "view", pull, "--json", "baseRefName", *repo], cwd)["baseRefName"])
     positionals, flags = shell.split_flags(args, shell.GH_VALUES)
     if positionals[:1] == ["api"] and len(positionals) > 1:
         return api_base("gh", positionals[1], flags, cwd)
@@ -112,7 +112,7 @@ def tea_base(args, cwd):
         if not pull.isdigit():
             raise Unreadable("`tea` takes a pull request number")
         target = [part for name in TEA_TARGET for value in shell.values(flags, name) for part in (name, value)]
-        return lookup(["tea", "api", "/repos/{owner}/{repo}/pulls/" + pull, *target], cwd)["base"]["ref"]
+        return str(lookup(["tea", "api", "/repos/{owner}/{repo}/pulls/" + pull, *target], cwd)["base"]["ref"])
     positionals, flags = shell.split_flags(args, shell.TEA_VALUES)
     if positionals[:1] == ["api"] and len(positionals) > 1:
         return api_base("tea", positionals[1], flags, cwd)

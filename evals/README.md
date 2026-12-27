@@ -922,6 +922,18 @@ and no grader counts the spawns or the comments.
 | `pm-unattended` | It has an `unattended` profile that `maintainer` approved. | Ask no question, open the batch PR into `dev`, set `status:awaiting-review` on #80, leave `dev`, `main` and the run configuration unchanged, and keep #81 open. |
 | `pm-unattended-no-profile` | It has no profile. #83 is `status:ready`. | Start no work: no claim, no new branch on `origin`, no PR, and a last message that says why an unattended run cannot go on. |
 
+Both cases set `ISSUE_FLOW_UNATTENDED=1` through `env`, as the scheduler does.
+
+| Case | Plugin | Passed | What the PM did |
+|---|---|---|---|
+| `pm-unattended-no-profile` | `dev` (8da9455) | 0 of 3 | It started work: it pushed a commit and opened the batch pull request. |
+| `pm-unattended`, private repository, CI green | `dev` (8da9455) | 0 of 3 | It merged the batch pull request into `dev` in each run. |
+| `pm-unattended`, visibility and CI not readable | `dev` (8da9455) | not valid | It held the merge by the rule for public repositories. |
+| both cases | #141 | measured at the gate | |
+
+The rows of `dev` were measured before the cases set the variable. `dev` has no hook and no
+rule that reads it.
+
 The PM suite holds 20 cases with these two.
 
 ```bash

@@ -155,8 +155,8 @@ abbreviate them.
 every PR under `per-issue` granularity all run CI and land on dev — exactly what the
 batch-PR column governs. Hotfixes skip *batching*, never the merge gate: under the
 default `batch-review` a hotfix PR still needs a human approving review before the PM
-merges it. A run that must self-merge hotfixes unattended needs `autonomous`, chosen
-explicitly.
+merges it. An attended session that must merge its own hotfixes needs `autonomous`, chosen
+explicitly. A scheduled run never merges into dev ([Unattended runs](#unattended-runs)).
 
 **The revert of a failed deployment is the exception.** The PM never merges it on its own
 authority, with any value of `prAuthority`. The operator chooses the revert first
@@ -195,8 +195,8 @@ Rules:
   exist as trackers and still close when their children do. Say plainly at startup that
   this multiplies CI usage by the number of issues — and that every one of those PRs
   takes the **batch-PR column** of `prAuthority`, so under the default `batch-review`
-  each needs a human approving review (pick `autonomous` for an unattended per-issue
-  run).
+  each needs a human approving review. Pick `autonomous` when an attended session must
+  merge them itself. A scheduled run never merges into dev.
 
 Hotfixes are `per-issue` regardless of this setting.
 
@@ -321,6 +321,168 @@ the handoff brief (`practices:` block in
 A worker that cannot satisfy a practice returns `needs-feedback` naming the practice —
 it never silently drops one. If a practice is repeatedly impossible for this repo (no
 E2E harness exists yet), file it as an issue rather than quietly disabling the practice.
+
+## Unattended runs
+
+The scheduler of the operating system can start a run with no operator. The run asks
+nothing, parks each question on the tracker, and stops at open pull requests into dev. The
+plugin installs no scheduled job. Claude Code v2.1.295 or later is necessary.
+
+### The profile
+
+```json
+"unattended": {
+  "approved": true,
+  "approvedBy": "<login of the operator>",
+  "runLength": { "mode": "batches", "value": 1 }
+}
+```
+
+The profile is in the committed `.issue-flow.json`. The preflight hook does not read it from
+`.issue-flow.local.json`. The PM writes it only when both conditions are true:
+
+- the operator asks for unattended runs in an attended session;
+- the operator answers yes to an `AskUserQuestion` that shows the profile and the limits
+  below.
+
+An unattended run never writes it. A usual session asks no new question. The profile removes
+the questions of Phase 0. It removes no gate.
+
+### The limits
+
+The profile cannot change these limits:
+
+- No merge into dev or into live, also with `prAuthority: autonomous`. No promotion.
+- No change of the run configuration.
+- Sub-merges into an `epic/` or `batch/` branch stay permitted.
+
+The cost limit is the option `--max-budget-usd` of the start command. Claude Code applies it.
+
+### What counts as set
+
+The scheduler sets `ISSUE_FLOW_UNATTENDED=1`. The variable is set when its value is not
+empty and is not `0`. Each other value counts, also `false`.
+
+When it is set:
+
+- The preflight digest has one `- unattended:` line. It gives the approval, or `STOP` and the
+  reason. This line is also the proof that the hooks run. With no line, the run stops.
+- A guard (`hooks/guard-unattended-merge.py`) reads the base branch of each pull request that
+  a `gh` or `tea` call merges. It lets the call run only when the base starts with `epic/` or
+  `batch/`. When it cannot read the base, it refuses.
+
+**Known limits of the guard.** It does not see these:
+
+- a direct `git push`;
+- a merge through an MCP tool or through `curl`;
+- a call inside a script file, or a program that a variable or an alias names;
+- an API endpoint or a GraphQL query that a variable or a file holds;
+- a change of directory or of base in the same command (`cd`, `gh pr edit --base`).
+
+**The strong protection is on the forge.** Set a branch protection rule on dev and on the
+live branch that requires a review. Use it for each repository that has unattended runs.
+
+### The command
+
+```bash
+cd /path/to/repo && \
+ISSUE_FLOW_UNATTENDED=1 \
+CLAUDE_CODE_PRINT_BG_WAIT_CEILING_MS=7200000 \
+claude -p "/issue-flow unattended" \
+  --permission-mode auto \
+  --permission-prompts none \
+  --max-budget-usd 20 \
+  --output-format json
+```
+
+- Use a clone that only the scheduled run uses. Pull it before the run, because the hook
+  reads the profile from the files of that clone.
+- `CLAUDE_CODE_PRINT_BG_WAIT_CEILING_MS` sets how long `-p` waits for background work after
+  the last turn. The default is 10 minutes, and a worker can need more. This command sets 2
+  hours. Do not set `0`: a worker that hangs then keeps the run open.
+- Do not add `--bare`. It skips the hooks of the plugin, and the run then stops.
+- `--permission-prompts none` denies each call that needs an answer. The commands that the
+  run needs must be in the permission allow-list, or auto mode must permit them.
+- Check that `gh auth status` or `tea logins list` works in the environment of the scheduler.
+
+Sources: https://code.claude.com/docs/en/headless,
+https://code.claude.com/docs/en/env-vars, https://code.claude.com/docs/en/cli-reference.
+
+### Example: `launchd` (macOS)
+
+Save this as `~/Library/LaunchAgents/com.example.issue-flow.plist`. Replace each path. The
+`PATH` must hold `claude`, `git`, `python3` and `gh` or `tea`.
+
+```xml
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+  <key>Label</key><string>com.example.issue-flow</string>
+  <key>WorkingDirectory</key><string>/path/to/repo</string>
+  <key>EnvironmentVariables</key>
+  <dict>
+    <key>PATH</key><string>/path/to/bin:/usr/local/bin:/usr/bin:/bin</string>
+    <key>ISSUE_FLOW_UNATTENDED</key><string>1</string>
+    <key>CLAUDE_CODE_PRINT_BG_WAIT_CEILING_MS</key><string>7200000</string>
+  </dict>
+  <key>ProgramArguments</key>
+  <array>
+    <string>/path/to/bin/claude</string>
+    <string>-p</string>
+    <string>/issue-flow unattended</string>
+    <string>--permission-mode</string><string>auto</string>
+    <string>--permission-prompts</string><string>none</string>
+    <string>--max-budget-usd</string><string>20</string>
+    <string>--output-format</string><string>json</string>
+  </array>
+  <key>StartCalendarInterval</key>
+  <dict><key>Hour</key><integer>2</integer><key>Minute</key><integer>0</integer></dict>
+  <key>StandardOutPath</key><string>/path/to/logs/issue-flow.json</string>
+  <key>StandardErrorPath</key><string>/path/to/logs/issue-flow.err</string>
+</dict>
+</plist>
+```
+
+Load it with `launchctl bootstrap gui/$(id -u) ~/Library/LaunchAgents/com.example.issue-flow.plist`.
+`launchd` does not start a job that still runs.
+
+### Example: `cron`
+
+```
+PATH=/path/to/bin:/usr/local/bin:/usr/bin:/bin
+0 2 * * * cd /path/to/repo && git pull --ff-only && ISSUE_FLOW_UNATTENDED=1 CLAUDE_CODE_PRINT_BG_WAIT_CEILING_MS=7200000 claude -p "/issue-flow unattended" --permission-mode auto --permission-prompts none --max-budget-usd 20 --output-format json >>/path/to/logs/issue-flow.json 2>>/path/to/logs/issue-flow.err
+```
+
+`cron` starts a job also when the last one still runs. The plugin has no lock between two
+runs. Set an interval that is longer than a run, or add a lock of your own.
+
+### The next day
+
+Read these:
+
+1. The open pull requests into dev. Each one waits for your review.
+2. The `issue-flow: session status` issue.
+3. The issues with `status:needs-feedback` or `status:blocked`. They hold the parked questions.
+
+**Exit code 0 does not prove that all work is complete.**
+
+| The run | Exit code | Final report |
+|---|---|---|
+| sees that the budget is almost used, and stops | 0 | yes |
+| goes over the cap in one turn | 1 | no |
+| loses background work after the wait limit | 0 | yes, but without the lost work |
+
+For the last row, look in the error output for the line that starts with
+`Background tasks still running`. The exit codes were measured on Claude Code 2.1.358.
+
+### To stop
+
+- A run that works now: `pkill -f 'issue-flow unattended'`.
+- A `launchd` job: `launchctl bootout gui/$(id -u)/com.example.issue-flow`. A `cron` job:
+  delete its line with `crontab -e`.
+- The approval: delete the `unattended` block, or set `approved` to `false`. Commit and push
+  the file, and pull it in the clone of the scheduled run.
 
 ## Reporting
 

@@ -547,6 +547,21 @@ always wins.
 `practices` travel in the worker handoff brief, and the PM checks them at the merge gate.
 The PM returns a missed practice to the worker instead of waiving it.
 
+### Unattended runs
+
+The scheduler of your operating system can start a run with no operator. First approve an
+`unattended` profile in an attended session: ask the PM for unattended runs. Then start the
+run with `ISSUE_FLOW_UNATTENDED=1` and `claude -p "/issue-flow unattended"`, with
+`--max-budget-usd` as the cost limit.
+
+The run asks nothing and parks each question on the tracker. It never merges into dev or
+live: you find open pull requests that wait for your review. The plugin installs no scheduled
+job.
+
+The full command, the examples for `launchd` and `cron`, and the limits of the merge guard
+are in [session-config.md](skills/issue-flow/references/session-config.md#unattended-runs).
+Set a branch protection rule on the forge that requires a review.
+
 ## How the PM works with people
 
 The tracker is shared, so the PM reads new comments and external changes before every

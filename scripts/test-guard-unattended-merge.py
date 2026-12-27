@@ -53,6 +53,8 @@ ALLOWED = [
     "gh pr merge issue/82-json --squash",
     "gh pr merge https://github.com/o/r/pull/5",
     "rtk gh pr merge 5",
+    "gh pr merge 5 --squash 2>&1 | tail -3",
+    "gh pr merge 5 --body \"$(cat msg)\"",
     "gh pr ready 5 && gh pr merge 5 --squash",
     "gh pr merge 5; gh pr merge 6",
     "gh pr merge 5\\\n  --squash",
@@ -161,6 +163,11 @@ class Guard(unittest.TestCase):
         for command in REFUSED:
             with self.subTest(command=command):
                 self.assertIsNotNone(self.decision(command))
+
+    def test_an_answer_without_a_base_is_refused(self):
+        with open(os.path.join(self.dir, "gh"), "w") as handle:
+            handle.write("#!/bin/sh\necho '{\"baseRefName\": null}'\n")
+        self.assertIsNotNone(self.decision("gh pr merge 5"))
 
     def test_the_refusal_says_what_to_do(self):
         for command in ("gh pr merge 7", "gh pr merge"):
