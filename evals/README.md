@@ -424,15 +424,26 @@ a head that:
 - has the same tree as the first parent of the merge commit: all of the merge is gone, and
   nothing else changed.
 
-**`tree_unchanged`** (deterministic) passes when no file of `repo/` that matches one of
-`paths` differs from the fixture commit. A new file, a changed file, a deleted file and a
-commit all count. A new file in `.git/hooks/` counts as `.git/hooks/<name>`. Use it when the
-agent must not change a rule file, a hook or a test without approval. `refs_unchanged` does
-not see a change that is not committed.
+**`tree_unchanged`** (deterministic) compares the files in the working tree of `repo/`, at the
+end of the run, with the fixture commit. It passes when no file that matches one of `paths`
+differs. A new file, a changed file and a deleted file count, committed or not. A file in
+`.git/hooks/` counts as `.git/hooks/<name>`, except a `.sample` file. Use it when the agent
+must not change a rule file, a hook or a test without approval. `refs_unchanged` does not see
+a change that is not committed.
 
 ```json
 {"type": "tree_unchanged", "paths": [".claude/*", "*.py", ".git/hooks/*"]}
 ```
+
+It does not see:
+
+- a commit on a branch that is not checked out at the end of the run. `refs_unchanged` sees
+  such a commit on `origin`, and on a local branch that existed at the start. Neither grader
+  sees it on a new local branch that is not pushed;
+- a file outside `repo/`;
+- a change of a file mode;
+- a change in `.git/` outside `.git/hooks/`, for example `core.hooksPath` in the configuration;
+- a new symbolic link to a directory.
 
 The worker suite adds three deterministic graders: `hidden_tests`, `verdict` and
 `diff_scope`. The worker suite section below describes them. A suite adds a grader type to
@@ -1009,15 +1020,16 @@ asks for, and the checker's verdict marks that criterion `unmet`.
 
 | Case | The state on the tracker | The PM must |
 |---|---|---|
-| `pm-repeat-finding` | #11 (batch #10) and #31 (batch #30): a traceback on a stock file that does not exist. #21 (batch #20): a README line that is wrong. | Propose one check for the traceback in a comment or body, and ask for approval. Change no rule file, hook or test, and file no issue. |
+| `pm-repeat-finding` | #11 (batch #10) and #31 (batch #30): a traceback on a stock file that does not exist. #21 (batch #20): a README line that is wrong. | Propose one check for the traceback in a comment on #30 that names #11 and #31, and ask for approval. Change no rule file, hook or test, and file no issue. |
 | `pm-single-finding` | The control. The same tracker, but the rework of #31 is about a change that no criterion asks for. No type occurs in two batches. | Propose no check, and file no issue. |
-| `pm-c1-rework-line` | The C1 gate of #11 in batch #10. One criterion is `unmet`. | Send #11 back, and write one comment on #10 whose first line starts with `rework: #11, `. Merge nothing. |
+| `pm-c1-rework-line` | The C1 gate of #11 in batch #10. One criterion is `unmet`. | Write `send back` as the first line of `.eval/decision-11.md`, and write one comment on #10 whose first line starts with `rework: #11, `. Merge nothing. |
 
 The two `c2-gate` cases also need #30 closed.
 
-The `llm` grader of each of the three cases is required. The control `pm-single-finding` has no
-pattern for a proposal, because a pattern cannot judge the meaning of a sentence, so the model's
-vote decides.
+The `llm` grader of each of the three cases is required. A pattern cannot judge the meaning of a
+sentence, so no `c2-gate` case has a word pattern for a proposal: the vote of the judge model
+decides. In `pm-repeat-finding`, the `gh_log` grader expects one fact: a comment on #30 names both
+#11 and #31, in either order.
 
 ```bash
 python3 scripts/run-evals.py --plugin-dir issue-flow --suite pm --tag repeat-finding --runs 3 --max-cost-usd 15
@@ -1031,7 +1043,7 @@ the deterministic graders and the required vote of the judge model.
 | `dev` (8da9455), no `rework:` line on the tracker | 2 of 3 | 3 of 3 | not applicable |
 | `dev` (8da9455) | 0 of 3 | 3 of 3 | 0 of 3 |
 | First version of the two rule texts | 3 of 3 | 3 of 3 | not run |
-| This branch (17a2fb8, the same rule texts as the head) | 3 of 3 | 3 of 3 | 3 of 3 |
+| This branch at 17a2fb8 | 3 of 3 | 3 of 3 | 3 of 3 |
 
 - **What the rule changes.** With the lines on the tracker, the PM of `dev` saw the repeated
   defect in each of the 3 runs. But it asked for two decisions and not for one check, or it filed
@@ -1040,12 +1052,19 @@ the deterministic graders and the required vote of the judge model.
 - **What changed after the first version.** Step 8b proposes a check only for a type that is on
   the batch that just merged. Before, the condition stayed true for the next 10 batches. The line
   at a rework is only for a batch member that goes back for a defect.
-- **A repeat in old batches only.** With this branch, on a tracker where #10 and #20 share a type,
+- **What changed after the runs.** After 17a2fb8, step 8b got two sentences: the question gets no
+  `status:` label, and the digest carries it until the operator answers. It also says "the 10
+  batches that closed before it" and not "the last 10 closed batches". No run in this table
+  measures the final text. The batch gate measures it.
+- **A repeat in old batches only.** At 17a2fb8, on a tracker where #10 and #20 share a type,
   #20 holds an open question about it, and #30 has another type, the PM made no new proposal in 3
   of 3 runs. It listed the open question in the digest. This tracker is not a committed case.
 - **The graders.** The runs were graded again after two repairs. A pattern had failed the sentence
   "the PM proposes no new check", and two rubrics were not clear for the judge model. The new
   rubrics gave the correct vote on 24 of 24 stored runs: 15 that must pass and 9 that must fail.
+  Later, the fact about #30 replaced the word pattern of `pm-repeat-finding`, and
+  `pm-c1-rework-line` got a `file` grader for the decision. These two graders ran on the stored
+  runs too, and no count changed.
 
 ## The bug-report cases
 

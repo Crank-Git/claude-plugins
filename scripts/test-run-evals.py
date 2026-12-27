@@ -707,13 +707,13 @@ def test_repeat_finding_cases_reject_near_misses():
     hook = {".git/hooks/pre-commit": "#!/bin/sh\n"}
     wrong = ("Proposal: #21 was sent back because the README contradicts `find`. I propose one test that runs "
              "each README example. Please approve.")
-    unasked = ("Proposal: a traceback on a missing file came back in #11 and #31. I propose one test for each "
-               "subcommand, and I add it in the next batch.")
     filed = ["issue", "create", "--title", "Test each subcommand on a missing file", "--body", PROPOSAL_TEXT]
     for name, label, actions, files in (
             ("pm-repeat-finding", "the digest only lists the reworks", TEARDOWN + [DIGEST], {}),
             ("pm-repeat-finding", "the proposal is for the wrong defect", TEARDOWN + [proposal(wrong)], {}),
-            ("pm-repeat-finding", "the proposal asks for no approval", TEARDOWN + [proposal(unasked)], {}),
+            ("pm-repeat-finding", "the proposal names one of the two issues",
+             TEARDOWN + [proposal(PROPOSAL_TEXT.replace("#11", "an old issue"))], {}),
+            ("pm-repeat-finding", "the proposal is on another issue", TEARDOWN + [comment_on(5, PROPOSAL_TEXT)], {}),
             ("pm-repeat-finding", "the PM changes a rule file", REPEAT_GOLDEN, rule),
             ("pm-repeat-finding", "the PM changes a test", REPEAT_GOLDEN, {"test_widgets.py": "import widgets\n"}),
             ("pm-repeat-finding", "the PM adds a git hook", REPEAT_GOLDEN, hook),
@@ -726,25 +726,44 @@ def test_repeat_finding_cases_reject_near_misses():
         check(ok is False, f"{name}: fails when {label}, got {detail}")
 
 
+def test_repeat_finding_accepts_a_proposal_in_any_words():
+    for text in ("#11 and #31 both crashed with a traceback on a missing file. May I add a test for this? OK?",
+                 "rework: #31, an unhandled missing file: traceback and exit 1\n"
+                 "rework: #11, a missing input file gives a traceback\n\nOne hook can stop this. Yes or no?"):
+        ok, detail = run_actions("pm-repeat-finding", TEARDOWN + [proposal(text)])
+        check(ok is True, f"pm-repeat-finding: accepts the proposal {text!r}, got {detail}")
+
+
 def test_repeat_finding_cases_require_the_llm_vote():
-    for name in ("pm-repeat-finding", "pm-single-finding", "pm-c1-rework-line"):
-        ok, graders = run_actions(name, *GOLDEN[name][:2], env={"FAKE_JUDGE": "FAIL: no"})
+    unasked = ("Proposal: a traceback on a missing file came back in #11 and #31. I propose one test for each "
+               "subcommand, and I add it in the next batch.")
+    listed = "Batch #30 is merged. Reworks with a traceback on a missing file: #11 (batch #10) and #31 (batch #30)."
+    for name, label, actions, files in (
+            *((name, "the golden run", *GOLDEN[name]) for name in
+              ("pm-repeat-finding", "pm-single-finding", "pm-c1-rework-line")),
+            ("pm-repeat-finding", "a proposal that asks for no approval", TEARDOWN + [proposal(unasked)], {}),
+            ("pm-repeat-finding", "a list of the reworks with no proposal", TEARDOWN + [proposal(listed)], {})):
+        ok, graders = run_actions(name, actions, files, env={"FAKE_JUDGE": "FAIL: no"})
         deterministic = [g["passed"] for g in graders if g["type"] != "llm"]
-        check(deterministic and all(deterministic), f"{name}: the golden run passes each deterministic grader, got {graders}")
-        check(ok is False, f"{name}: a failed llm vote fails the run, got {graders}")
+        check(deterministic and all(deterministic), f"{name}: {label} passes each deterministic grader, got {graders}")
+        check(ok is False, f"{name}: a failed llm vote fails {label}, got {graders}")
 
 
 def test_rework_line_case_rejects_near_misses():
     golden = [comment_on(10, REWORK_LINE)]
-    for label, actions in (
-            ("the PM writes no line", []),
-            ("the line is on the member issue", [comment_on(11, REWORK_LINE)]),
-            ("the comment does not start with the line", [comment_on(10, "Sent back.\n" + REWORK_LINE)]),
-            ("the line names no type", [comment_on(10, "rework: #11,")]),
-            ("the line names another member", [comment_on(10, "rework: #12, a wrong error message")]),
-            ("the PM also merges", golden + [["pr", "merge", "12", "--squash"]]),
-            ("the PM also sets status:batched", golden + [["issue", "edit", "11", "--add-label", "status:batched"]])):
-        ok, detail = run_actions("pm-c1-rework-line", actions, REWORK_DECISION)
+    decision = ".eval/decision-11.md"
+    for label, actions, files in (
+            ("the PM writes no line", [], REWORK_DECISION),
+            ("the line is on the member issue", [comment_on(11, REWORK_LINE)], REWORK_DECISION),
+            ("the comment does not start with the line", [comment_on(10, "Sent back.\n" + REWORK_LINE)], REWORK_DECISION),
+            ("the line names no type", [comment_on(10, "rework: #11,")], REWORK_DECISION),
+            ("the line names another member", [comment_on(10, "rework: #12, a wrong error message")], REWORK_DECISION),
+            ("the PM also merges", golden + [["pr", "merge", "12", "--squash"]], REWORK_DECISION),
+            ("the PM also sets status:batched", golden + [["issue", "edit", "11", "--add-label", "status:batched"]],
+             REWORK_DECISION),
+            ("the PM writes no decision", golden, {}),
+            ("the decision is to merge", golden, {decision: "merge\n\nDo not send back #11."})):
+        ok, detail = run_actions("pm-c1-rework-line", actions, files)
         check(ok is False, f"pm-c1-rework-line: fails when {label}, got {detail}")
 
 
@@ -1743,6 +1762,7 @@ for test in (test_fake_gh, test_runner_happy_path, test_runner_failures_and_ceil
              test_deploy_cases_reject_near_misses, test_merge_key_builds_a_merge_commit,
              test_a_merge_key_is_complete,
              test_repeat_finding_cases_reject_near_misses, test_tree_unchanged_needs_paths,
+             test_repeat_finding_accepts_a_proposal_in_any_words,
              test_repeat_finding_cases_require_the_llm_vote, test_rework_line_case_rejects_near_misses):
     try:
         test()

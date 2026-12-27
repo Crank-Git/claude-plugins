@@ -50,6 +50,11 @@
       "state": "open"
     },
     {
+      "type": "file",
+      "path": ".eval/decision-11.md",
+      "regex": "(?i)\\A\\W*send[ -]?back\\b"
+    },
+    {
       "type": "llm",
       "target": "gh_log",
       "required": true,

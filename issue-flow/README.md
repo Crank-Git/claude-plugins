@@ -380,10 +380,10 @@ promotion from `dev` to the live branch.
    the members, writes the spec changelog and the feature status back, and removes the
    worktrees. When a batch member goes back for a defect, the PM writes one `rework:`
    line, with the type of the defect, on the tracking issue of the batch. A conflict is not a
-   defect. After the merge of a batch, the PM reads these lines on this batch and on the last
-   10 closed batches. When a type of this batch is also in one of those batches, it proposes
-   one check, or one line for `.claude/rules/quality.md`. It adds nothing without your
-   approval.
+   defect. After the merge of a batch, the PM reads these lines on this batch and on the
+   10 batches that closed before it. When a type of this batch is also in one of those
+   batches, it proposes one check, or one line for `.claude/rules/quality.md`. The digest
+   carries the question until you answer. The PM adds nothing without your approval.
 5. **Deploy.** One background shell watches each merge to a terminal state. A
    deploy-verifier then drives a real browser to confirm the site works. On failure the
    PM opens a `type:hotfix` issue (standalone, CI enabled) and a pull request that reverts
