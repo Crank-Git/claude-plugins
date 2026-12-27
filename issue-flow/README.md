@@ -515,7 +515,8 @@ claude mcp add chrome-devtools -s user -- npx -y chrome-devtools-mcp@latest
 
 ## Run configuration
 
-Every `/issue-flow` session starts by confirming how it should run. The PM saves your
+Every `/issue-flow` session starts by confirming how it should run, except an approved
+[unattended run](#unattended-runs). The PM saves your
 answers to `.issue-flow.json` (committed, team-shared) and presents them as pre-selected
 defaults next session. It never applies a saved answer silently, because the right answer
 changes from run to run.

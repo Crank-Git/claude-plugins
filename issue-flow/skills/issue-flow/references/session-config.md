@@ -220,7 +220,8 @@ Two caveats, stated to the user when they switch it on:
 
 - **It makes the loop synchronous at every batch start.** The plan ask is a real
   interactive question, and the batch does not launch until it is answered. `planReview`
-  is for sessions where the operator is at the keyboard; an unattended run wants it off.
+  is for sessions where the operator is at the keyboard; an unattended run wants it off. With
+  it on, an unattended run parks the plans on the tracker and launches no worker.
 - It complements, never replaces, the merge gates — `prAuthority` still governs what the
   PM may merge.
 

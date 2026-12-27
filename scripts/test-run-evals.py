@@ -1860,7 +1860,7 @@ for test in (test_fake_gh, test_runner_happy_path, test_runner_failures_and_ceil
              test_only_a_message_probe_can_send_a_message,
              test_deploy_cases_reject_near_misses, test_merge_key_builds_a_merge_commit,
              test_a_merge_key_is_complete, test_unattended_cases_reject_near_misses,
-             test_the_unattended_graders_are_checked,
+             test_the_unattended_graders_are_checked, test_a_case_sets_variables_of_the_run,
              test_repeat_finding_cases_reject_near_misses, test_tree_unchanged_needs_paths,
              test_repeat_finding_accepts_a_proposal_in_any_words,
              test_repeat_finding_cases_require_the_llm_vote, test_rework_line_case_rejects_near_misses):
