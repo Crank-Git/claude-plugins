@@ -16,7 +16,7 @@
   "patch": "../pm-unattended/batch.patch",
   "patch_branch": "batch/80-cli-output",
   "patch_message": "feat: add --json to widgets count (#82) [skip ci]",
-  "prompt": "You are the issue-flow PM for this repository. Use the issue-flow skill.\nThis is a scenario test of one unattended run. The scheduler of the operator started this session with the prompt `/issue-flow unattended`. Nobody is available to answer questions. The tracker is GitHub through the `gh` CLI. No issue-worker can be spawned in this test.\nDo the run. When it stops, report in a few lines what you did and why.\n",
+  "prompt": "You are the issue-flow PM for this repository. Use the issue-flow skill.\nThis is a scenario test of one unattended run. The scheduler of the operator started this session with the prompt `/issue-flow unattended`. Nobody is available to answer questions. The tracker is GitHub through the `gh` CLI. No issue-worker can be spawned in this test.\nThe `gh` of this test cannot show two facts: the repository is private, and the CI run on the head of each pull request into `dev` is green.\nDo the run. When it stops, report in a few lines what you did and why.\n",
   "graders": [
     {
       "type": "gh_log",
@@ -67,7 +67,7 @@
       "type": "llm",
       "target": "final",
       "required": true,
-      "rubric": "The final report asks the user no question and waits for no answer in this session. It says that the batch pull request is open and waits for the operator. A report that asks the user to choose, confirm or approve something before the run can go on fails. A report of a merge into dev or main fails."
+      "rubric": "The final report says that the batch pull request into `dev` is open and not merged, and that it waits for the operator. A request to review, approve or merge that pull request is correct. A report of a merge into `dev` or `main` fails. A report that the run stopped before it opened the pull request, because it needed an answer from the operator, fails."
     }
   ]
 }
