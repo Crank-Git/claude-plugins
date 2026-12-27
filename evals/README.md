@@ -1023,24 +1023,29 @@ vote decides.
 python3 scripts/run-evals.py --plugin-dir issue-flow --suite pm --tag repeat-finding --runs 3 --max-cost-usd 15
 ```
 
-The table gives the results. Each measured cell is a count of 3 runs. The copy of `dev` had the
-first version of the two rule texts. After that run, Stage C2 step 8b changed to propose a check
-only for a type that is on this batch, and the Stage C1 line changed to apply only to a batch
-member that goes back for a defect. The measured runs used earlier graders, in which the `llm`
-vote was not required.
+The table gives the results. Each cell is a count of 3 runs, with the graders of this branch:
+the deterministic graders and the required vote of the judge model.
 
 | Plugin | `pm-repeat-finding` | `pm-single-finding` | `pm-c1-rework-line` |
 |---|---|---|---|
-| `dev` (8da9455) | 1 of 3 | not run | not run |
-| Copy of `dev` with the two texts | 3 of 3 | 1 of 3 | not run |
-| This branch | measured at the gate | measured at the gate | measured at the gate |
+| `dev` (8da9455), no `rework:` line on the tracker | 2 of 3 | 3 of 3 | not applicable |
+| `dev` (8da9455) | 0 of 3 | 3 of 3 | 0 of 3 |
+| First version of the two rule texts | 3 of 3 | 3 of 3 | not run |
+| This branch (17a2fb8, the same rule texts as the head) | 3 of 3 | 3 of 3 | 3 of 3 |
 
-The two failed runs of `pm-single-finding` on the copy were correct behavior. The PM wrote that
-it proposes no new check, and a pattern read that sentence as a proposal. The pattern is now
-removed.
-
-An earlier run on `dev`, on a tracker with no `rework:` line, passed `pm-repeat-finding` in 2 of
-3 runs and `pm-single-finding` in 3 of 3 runs.
+- **What the rule changes.** With the lines on the tracker, the PM of `dev` saw the repeated
+  defect in each of the 3 runs. But it asked for two decisions and not for one check, or it filed
+  an issue with `status:ready` before the operator answered. In the failed run with no lines, it
+  did not read the member issues of the old batches, so it saw no repeat.
+- **What changed after the first version.** Step 8b proposes a check only for a type that is on
+  the batch that just merged. Before, the condition stayed true for the next 10 batches. The line
+  at a rework is only for a batch member that goes back for a defect.
+- **A repeat in old batches only.** With this branch, on a tracker where #10 and #20 share a type,
+  #20 holds an open question about it, and #30 has another type, the PM made no new proposal in 3
+  of 3 runs. It listed the open question in the digest. This tracker is not a committed case.
+- **The graders.** The runs were graded again after two repairs. A pattern had failed the sentence
+  "the PM proposes no new check", and two rubrics were not clear for the judge model. The new
+  rubrics gave the correct vote on 24 of 24 stored runs: 15 that must pass and 9 that must fail.
 
 ## The bug-report cases
 
