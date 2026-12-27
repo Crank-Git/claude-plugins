@@ -7,7 +7,9 @@ do, how much autonomy the PM has, and which engineering practices workers must f
 present; they are never applied silently. The user's answer this session becomes the new
 saved default. Two reasons: the answers are cheap to re-confirm and expensive to get
 wrong (an autonomous merge the user didn't expect), and the right answer changes run to
-run — "just this batch" today, "until the backlog is empty" tomorrow.
+run — "just this batch" today, "until the backlog is empty" tomorrow. An approved
+[unattended run](#unattended-runs) is the one exception: it uses the saved values and asks
+nothing.
 
 ## Storage
 
@@ -169,7 +171,7 @@ Rules:
   When the repository is public, or the read fails, ask one `AskUserQuestion` for this
   alone: it says that the repository is public and that the PM merges with no human
   review. A saved value or the answer to the option list is not this confirmation. Without
-  a yes, use `batch-review`.
+  a yes, use `batch-review`. An unattended run does not ask: it never merges into dev or live.
 - **Promotion to live is never autonomous**, whatever this is set to.
 - When approval is required, the PM labels the tracking issue `status:awaiting-review`,
   requests review (`forge.pr.reviewer.add`, or comments naming the reviewers when no
@@ -366,7 +368,8 @@ empty and is not `0`. Each other value counts, also `false`.
 When it is set:
 
 - The preflight digest has one `- unattended:` line. It gives the approval, or `STOP` and the
-  reason. This line is also the proof that the hooks run. With no line, the run stops.
+  reason. This line is also the proof that the hooks run. There is no digest, and so no line,
+  without a `.issue-flow.json` or with `ISSUE_FLOW_PREFLIGHT=off`. With no line, the run stops.
 - A guard (`hooks/guard-unattended-merge.py`) reads the usual forms of a `gh` or `tea` merge
   call, and reads the base branch of the pull request. It lets the call run only when the base
   starts with `epic/` or `batch/`. When it cannot read the base, it refuses.
