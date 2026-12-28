@@ -5,9 +5,10 @@ Wired by `issue-flow/hooks/hooks.json` with no matcher, so it sees each tool. It
 reads the PermissionRequest payload on stdin. When the caller is an issue-flow
 agent, it returns a `deny` decision whose message gives the permitted next steps.
 
-A worker and a checker run in the background, and nobody sees their prompts. In
-`bypassPermissions` mode, Claude Code still asks about some commands, for example
-a dangerous `rm`. A background agent then waits until a person finds the prompt.
+A worker and a checker run in the background. Their prompts come in the main
+session, but usually nobody looks at that moment. In `bypassPermissions` mode,
+Claude Code still asks about some commands, for example a dangerous `rm`. A
+background agent then waits until a person finds the prompt.
 
 The hook refuses only when the payload has `agent_id` and an `agent_type` that
 starts with `issue-flow:`. A main session started with `--agent` has
@@ -32,11 +33,12 @@ import os
 import sys
 
 MESSAGE = (
-    "issue-flow prompt guard: nobody can answer a permission prompt of a background "
-    "agent, so issue-flow refused this one. Do not repeat the call, and do not hide the "
-    "same operation from the permission check. If the work in the scope of the issue "
+    "issue-flow prompt guard: usually nobody looks when a background agent has a "
+    "permission prompt, so issue-flow refused this one. Do not repeat the call, and do "
+    "not hide the same operation from the permission check. If the work in the scope of the issue "
     "does not need it, continue with work that needs no permission. If the work needs "
-    "it, return `blocked` with the exact command or tool call."
+    "it, return `blocked` with the exact command or tool call. An agent with no "
+    "`blocked` outcome names the exact command in its verdict."
 )
 
 

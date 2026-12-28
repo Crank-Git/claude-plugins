@@ -601,9 +601,9 @@ triage and before every merge gate.
   `gh issue view 28000 -R facebook/react --comments`. There the script returns no text when
   your login has no access to the permission data. This is deliberate. A person who needs
   such a read can set `ISSUE_FLOW_READ_GUARD` to `off`.
-- Nobody sees a permission prompt of a background agent, so a hook refuses each prompt of
-  an `issue-flow:` agent at once. The agent continues without the command, or returns
-  `blocked` with the exact command. The prompts of your own session do not change. To turn
+- A permission prompt of a background agent comes in your session, but usually nobody
+  looks at that moment. A hook refuses each prompt of an `issue-flow:` agent at once. The
+  agent continues without the command, or returns `blocked` with the exact command. The prompts of your own session do not change. To turn
   the hook off, set `ISSUE_FLOW_PROMPT_GUARD` to `off` in the `env` of
   `.claude/settings.json`, and start a new session. The hook does not cover a child that a
   worker starts with a different type, for example `general-purpose`. Its prompt waits

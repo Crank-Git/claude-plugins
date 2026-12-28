@@ -90,6 +90,10 @@ for expected in ("background", "scope of the issue", "`blocked`", "exact command
     if expected not in message:
         failures.append(f"the refusal message should mention {expected!r}: {message}")
 
+# The criteria checker and other read-only agents have no `blocked` outcome.
+if "no `blocked` outcome names the exact command in its verdict" not in message:
+    failures.append(f"the refusal message should cover an agent with no `blocked`: {message}")
+
 # --- callers that keep the usual prompt ---------------------------------------
 silent("the main session", request(agent_id=None, agent_type=None))
 # Claude Code gives `agent_type` without `agent_id` to a session started with `--agent`.
