@@ -126,6 +126,9 @@ def main(args):
               if real else "gh: command not found", file=sys.stderr)
         return 1 if real else 127
     os.environ[DEPTH] = str(depth + 1)
+    # Python ignores these signals. A closed pipe must end this program as it ends `gh`, also after `exec`.
+    for name in ("SIGPIPE", "SIGXFSZ"):
+        signal.signal(getattr(signal, name), signal.SIG_DFL)
     off = os.environ.get("ISSUE_FLOW_READ_GUARD", "").strip().lower() in {"off", "0", "false", "no"}
     # Only these calls need the guard, so a fault there cannot break a different call.
     if "view" in args and ("issue" in args or "pr" in args) and not off:
@@ -138,9 +141,6 @@ def main(args):
             print(f"issue-flow gh: the author check failed ({type(error).__name__}), so no text is shown. "
                   "Read the item with scripts/trusted_text.py of the plugin.", file=sys.stderr)
             return 1
-    # Python ignores these signals, and `exec` keeps that.
-    for name in ("SIGPIPE", "SIGXFSZ"):
-        signal.signal(getattr(signal, name), signal.SIG_DFL)
     os.execv(real, [real, *args])
 
 

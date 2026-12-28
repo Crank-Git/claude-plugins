@@ -230,6 +230,12 @@ class CheckedRead(Base):
                 self.assertEqual(answer.returncode, 0, answer.stderr)
                 self.assertNotIn("OUTSIDE", answer.stdout + answer.stderr)
 
+    def test_a_reader_that_closes_the_pipe_early_gets_no_false_failure(self):
+        self.state(ISSUE, body="x" * 500000)
+        answer = self.sh("gh issue view 5 | head -c 1")
+        self.assertNotIn("failed", answer.stderr)
+        self.assertNotIn("Error", answer.stderr)
+
     def test_the_rtk_prefix_gets_checked_text(self):
         self.state(OUTSIDE)
         self.make("wrapper/rtk", '#!/bin/sh\nexec "$@"\n', mode=0o755)
