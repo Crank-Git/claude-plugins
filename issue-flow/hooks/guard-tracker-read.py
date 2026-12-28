@@ -14,6 +14,11 @@ a read of text, and `Filter` decides that. It works only in a repository that ha
 `.issue-flow.json`. `ISSUE_FLOW_READ_GUARD` is `deny` (default) or `off`; set it
 in `.claude/settings.json` and start a new session.
 
+In a session in which `start-shim.py` put the plugin `gh` (shim/gh) first on `PATH`,
+the guard allows a `gh issue view` or `gh pr view` that the shim checks. It refuses
+that read as before when the call can reach a different `gh`: a path to `gh`, a
+wrapper other than `rtk`, a changed `PATH`, or a read in a nested shell.
+
 An internal fault allows the call, and so does the time limit in `hooks.json`. The guard stops the usual direct read. It is not
 a sandbox. It does not see:
 
@@ -23,6 +28,9 @@ a sandbox. It does not see:
 - a GraphQL query from a variable, a command substitution or a file (`query="$Q"`,
   `query="$(cat ...)"`, `query=@<file>`, `--input`), because it can be a mutation;
 - the first characters of a text that `jq` quotes in an error message;
+- with the shim, a `gh` that a shell profile defines as an alias or a function, and
+  options that come out of a variable in place of the number;
+- with the shim, an environment file of a different hook that replaces `PATH`;
 - an MCP tool.
 
 Command help, checked with gh 2.88.1 and tea 0.15.1: `gh api` and `tea api` use
@@ -32,6 +40,7 @@ GET, and use POST when the call has a field or a body and no `-X`.
 import json
 import os
 import re
+import shlex
 import sys
 
 SHELLS = {"bash", "sh", "zsh", "dash"}
@@ -40,6 +49,14 @@ KEYWORDS = {"!", "{", "}", "if", "then", "elif", "else", "while", "until", "do",
 WRAPPERS = {"rtk", "env", "command", "exec", "nohup", "nice", "timeout", "gtimeout", "stdbuf",
             "sudo", "xargs", "find", "caffeinate", "watch", "parallel"}
 TEXT_FIELDS = {"body", "comments", "reviews", "latestReviews"}
+
+SHIM = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "shim", "gh")
+# The line that `start-shim.py` adds to the environment file of the session.
+SHIM_LINE = f'export PATH={shlex.quote(os.path.dirname(SHIM))}:"$PATH"'
+# The options of `gh issue view` and `gh pr view` that the shim checks.
+SHIM_FLAGS = {"--json", "--comments", "-c", "-R", "--repo"}
+# Programs that can change which `gh` a later command finds.
+ENVIRONMENT = {"source", ".", "eval", "hash", "enable", "su", "login", "zsh"}
 
 GH_VALUES = {"-R", "--repo", "--json", "-q", "--jq", "-t", "--template", "-X", "--method",
              "-f", "--raw-field", "-F", "--field", "--input", "-H", "--header", "--hostname",
@@ -575,11 +592,11 @@ def tea_read(args, following=()):
     return action not in writes  # An index, or `review-comments`, prints the text.
 
 
-def simple_commands(command):
-    """Yield (words, following) for each command of `command`, also inside `eval` and `bash -c`.
+def calls(command):
+    """Yield (prefix, words, following, nested) for each command of `command`.
 
-    `words` start at the program, and `following` are the later commands of the pipeline.
-    `guard-unattended-merge.py` uses it too.
+    `words` start at the program and `prefix` holds the words before it. `following` are
+    the later commands of the pipeline. `nested` is True inside `eval` and `bash -c`.
     """
     shell = Shell(command)
     shell.commands()
@@ -588,7 +605,7 @@ def simple_commands(command):
             words = program_words(all_words)
             if not words:
                 continue
-            yield words, pipeline[index + 1:]
+            yield all_words[:len(all_words) - len(words)], words, pipeline[index + 1:], False
             name = os.path.basename(words[0])
             inner = None
             if name == "eval":
@@ -599,15 +616,54 @@ def simple_commands(command):
                         inner = words[at + 1]
                         break
             if inner:
-                yield from simple_commands(inner)
+                for prefix, found, following, _ in calls(inner):
+                    yield prefix, found, following, True
 
 
-def find_read(command):
-    """Return the first call in `command` that prints tracker text, or None."""
-    for words, following in simple_commands(command):
+def simple_commands(command):
+    """Yield (words, following) for each command of `command`, also inside `eval` and `bash -c`.
+
+    `guard-unattended-merge.py` uses it too.
+    """
+    for _, words, following, _ in calls(command):
+        yield words, following
+
+
+def shim_handles(args):
+    """True when the shim does the author check for `gh <args>`. The shim and the guard both ask."""
+    positionals, flags = split_flags(args, GH_VALUES)
+    # A second selector can be a variable that holds more options.
+    return (positionals[:2] in (["issue", "view"], ["pr", "view"]) and len(positionals) <= 3
+            and set(flags) <= SHIM_FLAGS and gh_read(args))
+
+
+def keeps_gh(command):
+    """True when no part of `command` can make `gh` mean a program other than the first on `PATH`."""
+    # zsh also has `path`. A read with the check switched off is not a checked read.
+    if re.search(r"\bPATH\b|\bpath\+?=|\bgh\s*\(\)|\bfunction\s+gh\b|ISSUE_FLOW_READ_GUARD", command):
+        return False
+    for _, words, _, _ in calls(command):
+        name = os.path.basename(words[0])
+        if name in ENVIRONMENT or name in SHELLS and any(
+                re.fullmatch(r"--login|-[a-z]*[il][a-z]*", word) for word in words[1:]):
+            return False
+    return True
+
+
+def find_read(command, shim=False):
+    """Return the first call in `command` that prints unchecked tracker text, or None.
+
+    With `shim`, the plugin `gh` is first on `PATH`, and a read that it checks passes.
+    """
+    shim = shim and keeps_gh(command)
+    for prefix, words, following, nested in calls(command):
         name = os.path.basename(words[0])
         if name == "gh" and gh_read(words[1:], following):
-            return " ".join(words)
+            checked = (shim and not nested and words[0] == "gh" and shim_handles(words[1:])
+                       # `rtk` starts the `gh` of `PATH`. A different wrapper can start a different one.
+                       and not any(os.path.basename(word) in WRAPPERS - {"rtk"} for word in prefix))
+            if not checked:
+                return " ".join(words)
         if name == "tea" and tea_read(words[1:], following):
             return " ".join(words)
     return None
@@ -642,6 +698,29 @@ def uses_issue_flow(start):
     return os.path.isfile(os.path.join(os.path.dirname(common), ".issue-flow.json"))
 
 
+def switched_off():
+    return os.environ.get("ISSUE_FLOW_READ_GUARD", "").strip().lower() in {"off", "0", "false", "no"}
+
+
+def shim_record(session):
+    """Return the path of the file that records the shim of `session`, or None."""
+    data = os.environ.get("CLAUDE_PLUGIN_DATA")
+    if not data or not isinstance(session, str) or not re.fullmatch(r"[\w-]+", session):
+        return None
+    return os.path.join(data, "shim", session)
+
+
+def shim_active(session):
+    """True when the environment file of `session` still puts this shim first on `PATH`."""
+    try:
+        with open(shim_record(session)) as handle:
+            env_file = handle.read()
+        with open(env_file) as handle:
+            return SHIM_LINE in handle.read().splitlines() and os.access(SHIM, os.X_OK)
+    except (OSError, TypeError, ValueError):
+        return False
+
+
 def reason(call):
     script = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))),
                           "scripts", "trusted_text.py")
@@ -664,7 +743,7 @@ def reason(call):
 
 def main():
     try:
-        if os.environ.get("ISSUE_FLOW_READ_GUARD", "").strip().lower() in {"off", "0", "false", "no"}:
+        if switched_off():
             return
         payload = json.load(sys.stdin)
         if payload.get("tool_name") != "Bash":
@@ -672,7 +751,7 @@ def main():
         command = payload["tool_input"]["command"]
         if not re.search(r"\b(gh|tea)\b", command) or not uses_issue_flow(payload.get("cwd") or os.getcwd()):
             return
-        call = find_read(command)
+        call = find_read(command, shim_active(payload.get("session_id")))
     except Exception:  # fail open: a broken guard must not stop the work
         return
     if call:

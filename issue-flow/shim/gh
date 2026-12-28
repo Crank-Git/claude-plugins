@@ -1,0 +1,148 @@
+#!/usr/bin/env python3
+# issue-flow:gh-shim
+"""The `gh` of the issue-flow plugin. It gives checked tracker text for `gh issue view` and `gh pr view`.
+
+`hooks/start-shim.py` puts this directory first on `PATH` in an issue-flow project.
+For a read that `shim_handles` of the tracker-read guard names, the author check of
+`scripts/trusted_text.py` runs, and only the text of accepted items comes out. Each
+other call goes to the real `gh` with `exec`, so its input, output and exit code
+do not change. A failed check prints no text and exits 1.
+
+`ISSUE_FLOW_READ_GUARD=off` passes each call on.
+"""
+
+import importlib.util
+import json
+import os
+import re
+import signal
+import subprocess
+import sys
+
+sys.dont_write_bytecode = True  # An installed plugin directory gets no new files.
+
+MARKER = b"issue-flow:gh-shim"
+DEPTH = "ISSUE_FLOW_GH_SHIM_DEPTH"
+MAX_DEPTH = 10
+PLUGIN = os.path.dirname(os.path.dirname(os.path.realpath(__file__)))
+
+
+def real_gh():
+    """Return the first `gh` on `PATH` that is not a shim of this plugin, or None.
+
+    A different version of the plugin can be on `PATH` too. The marker finds it, so
+    two shims never start each other.
+    """
+    for directory in os.environ.get("PATH", "").split(os.pathsep):
+        path = os.path.join(directory or ".", "gh")
+        if not os.path.isfile(path) or not os.access(path, os.X_OK):
+            continue
+        try:
+            with open(path, "rb") as handle:
+                if MARKER in handle.read(200):
+                    continue
+        except OSError:
+            pass  # A program that a person can only execute is not a shim.
+        return path
+    return None
+
+
+def load(name, *parts):
+    spec = importlib.util.spec_from_file_location(name, os.path.join(PLUGIN, *parts))
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
+
+
+def checked_view(real, args):
+    """Print the text of one `gh issue view` or `gh pr view` that the author check permits."""
+    guard = load("guard_tracker_read", "hooks", "guard-tracker-read.py")
+    trusted = load("trusted_text", "scripts", "trusted_text.py")
+    positionals, flags = guard.split_flags(args, guard.GH_VALUES)
+    repo_flags = [part for value in guard.values(flags, "-R", "--repo") for part in ("--repo", value)]
+
+    def run(command):
+        # `trusted_text.py` names `gh`. It must get the real one, not this file.
+        return trusted.run_command([real, *command[1:]] if command[0] == "gh" else command)
+
+    def ask(command):
+        done = subprocess.run([real, *command], capture_output=True)
+        if done.returncode != 0:
+            sys.stderr.buffer.write(done.stderr)
+            sys.exit(done.returncode)
+        return json.loads(done.stdout)
+
+    # `gh` selects the item: a number, a URL, a branch or the current branch.
+    url = ask([*positionals, *repo_flags, "--json", "number,url"])["url"]
+    match = re.fullmatch(r"https?://([^/]+)/([^/]+/[^/]+)/(?:issues|pull)/(\d+)", url)
+    host = trusted.host_name(match[1])
+    reader = trusted.Reader("github", match[2], host, run=run, hosts={host})
+    record = reader.read(int(match[3]))
+
+    if "--json" in flags:
+        out = json.dumps(filtered_answer(ask(args), record), separators=(",", ":"), ensure_ascii=False)
+    else:
+        out = json.dumps(record, indent=2)
+    held = "; ".join(f"{item['kind']} by {item['author']} ({item['url']})" for item in record["heldBack"])
+    print(f"issue-flow gh: author check done for #{record['number']}. "
+          + (f"Held back, so not shown: {held}." if held else "Nothing is held back."), file=sys.stderr)
+    sys.stdout.buffer.write((out + "\n").encode("utf-8", "replace"))
+
+
+def filtered_answer(data, record):
+    """Return the `gh --json` answer in the same form, with the text of accepted items only.
+
+    A title and a body come from the record. A comment or a review stays only when
+    the record has the same text from an accepted author.
+    """
+    for field in ("title", "body"):
+        if field in data:
+            data[field] = record[field]
+    accepted = record["comments"]
+    comments = {item["url"]: item["body"] for item in accepted if item["kind"] == "comment"}
+    if "comments" in data:
+        data["comments"] = [dict(row, body=comments[row["url"]]) for row in data["comments"]
+                            if row.get("url") in comments]
+    # A review has no URL here. GitHub gives a bot the same login as a person, so match the text too.
+    reviews = {(item["author"], item.get("state"), item["body"]) for item in accepted if item["kind"] == "review"}
+    for field in ("reviews", "latestReviews"):
+        if field in data:
+            data[field] = [row for row in data[field] if keep_review(row, reviews)]
+    return data
+
+
+def keep_review(row, reviews):
+    body, state = row.get("body") or "", row.get("state")
+    if not body and state not in ("APPROVED", "CHANGES_REQUESTED"):
+        return True  # It has no text and it approves nothing.
+    return ((row.get("author") or {}).get("login"), state, body) in reviews
+
+
+def main(args):
+    depth = int(os.environ.get(DEPTH) or 0)
+    real = real_gh()
+    if depth >= MAX_DEPTH or not real:
+        print("gh: the issue-flow gh calls itself; remove the wrapper that runs it again"
+              if real else "gh: command not found", file=sys.stderr)
+        return 1 if real else 127
+    os.environ[DEPTH] = str(depth + 1)
+    off = os.environ.get("ISSUE_FLOW_READ_GUARD", "").strip().lower() in {"off", "0", "false", "no"}
+    # Only these calls need the guard, so a fault there cannot break a different call.
+    if "view" in args and ("issue" in args or "pr" in args) and not off:
+        try:
+            if load("guard_tracker_read", "hooks", "guard-tracker-read.py").shim_handles(args):
+                checked_view(real, args)
+                return 0
+        except Exception as error:
+            # The message of the error can hold tracker text, so print its type only.
+            print(f"issue-flow gh: the author check failed ({type(error).__name__}), so no text is shown. "
+                  "Read the item with scripts/trusted_text.py of the plugin.", file=sys.stderr)
+            return 1
+    # Python ignores these signals, and `exec` keeps that.
+    for name in ("SIGPIPE", "SIGXFSZ"):
+        signal.signal(getattr(signal, name), signal.SIG_DFL)
+    os.execv(real, [real, *args])
+
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv[1:]))
